@@ -1,0 +1,10 @@
+include README.md LICENSE MANUAL.md CHANGELOG.md SECURITY.md CONTRIBUTING.md titus.py titusc.py
+recursive-include titus/native *.c
+recursive-include docs *.md
+recursive-include examples *.titus
+recursive-include tests *.py
+recursive-include tools *.py
+recursive-include assets *.webp
+include playground/app.js playground/style.css playground/template.html playground/build.mjs playground/package.json playground/package-lock.json
+global-exclude *.pem *.db *.py[cod] .DS_Store
+include Makefile
