@@ -1,0 +1,35 @@
+name: Deploy TITUS Playground
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "playground/**"
+      - "assets/**"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/playground.yml"
+permissions:
+  contents: read
+concurrency:
+  group: titus-pages
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' || vars.TITUS_PAGES == 'true'
+    uses: ./.github/workflows/playground.yml
+  deploy:
+    needs: prepare
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Publish the tested site
+        id: deployment
+        uses: actions/deploy-pages@v4

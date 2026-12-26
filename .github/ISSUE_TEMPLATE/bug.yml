@@ -1,0 +1,27 @@
+name: Reproducible bug
+description: Report a functional issue with a small example and synthetic data.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Read SECURITY.md for sensitive issues. Never include a key, password, real database or personal data.
+  - type: input
+    id: version
+    attributes:
+      label: TITUS version, operating system and engine
+      placeholder: TITUS 0.2.0, Linux, compiled, OpenSSL 3.5
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Minimal program and command
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true

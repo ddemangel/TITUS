@@ -1,0 +1,46 @@
+name: Publish TITUS to PyPI
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: vars.TITUS_PUBLISH_PYPI == 'true' && !github.event.release.prerelease
+    uses: ./.github/workflows/action.yml
+  version:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: titus-python
+          path: dist/
+      - name: Match the tag to the verified wheel and source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          version = os.environ["GITHUB_REF_NAME"]
+          if not version.startswith("v"):
+              raise SystemExit("Expected vX.Y.Z")
+          name = "titus_lang-" + version[1:]
+          if {p.name for p in Path("dist").iterdir()} != {name+"-py3-none-any.whl", name+".tar.gz"}:
+              raise SystemExit("Release tag does not match the two distributions")
+          PY
+  publish:
+    needs: version
+    environment: pypi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: titus-python
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
