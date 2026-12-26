@@ -175,12 +175,10 @@ static Obj *pq_encrypt(Obj *msg, Obj *public_key) {
     OPENSSL_cleanse(key, sizeof key);
     EVP_PKEY_CTX_free(ctx);
     EVP_PKEY_free(pub);
-    if (!ok) {
-        free(packet);
-        fail("encryption failed");
-    }
-    Obj *result = hex_text(ENVELOPE_PREFIX, packet, total);
+    Obj *result = ok ? hex_text(ENVELOPE_PREFIX, packet, total) : NULL;
     free(packet);
+    if (!ok)
+        fail("encryption failed");
     return result;
 }
 
