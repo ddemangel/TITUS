@@ -30,11 +30,25 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (
         ("run", "execute a trusted TITUS file"),
+        ("verify", "compare outputs of a trusted portable TITUS program"),
         ("check", "type-check the native subset without running it"),
         ("build", "compile to C11, direct assembly or CPython bytecode"),
     ):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("source", type=Path)
+        if name == "verify":
+            from .verification import ENGINES
+
+            command.add_argument(
+                "--engines",
+                nargs="+",
+                choices=ENGINES,
+                default=ENGINES,
+                help="compare these engines with TITUS (default: all)",
+            )
+            command.add_argument(
+                "--expect", type=Path, help="also require the output in this UTF-8 file"
+            )
         if name == "check":
             command.add_argument(
                 "--against",
@@ -47,6 +61,11 @@ def main(argv=None):
             from .targets import TARGETS
 
             command.add_argument("-o", "--output", type=Path)
+            command.add_argument(
+                "--incremental",
+                action="store_true",
+                help="reuse the compiled runtime for local direct builds",
+            )
             command.add_argument(
                 "--compact",
                 action="store_true",
@@ -103,7 +122,12 @@ def main(argv=None):
     opt = parser.parse_args(args)
     label, text = opt.command, ""
     try:
-        if opt.command == "convert":
+        if opt.command == "verify":
+            from .verification import verify
+
+            label = opt.source.name
+            verify(opt.source, opt.engines, opt.expect)
+        elif opt.command == "convert":
             from .convert import convert
 
             print(convert(opt.source, opt.to, opt.output, opt.project))
@@ -145,10 +169,10 @@ def main(argv=None):
             if opt.command == "run":
                 run(text, src.parent)
             else:
-                from .compiler import build, compile_source
+                from .compiler import build, lower
 
                 if opt.command == "check":
-                    compile_source(text, src.parent)
+                    lower(text, src.parent)
                     if opt.against is not None:
                         from .schema import check_against
 
@@ -156,6 +180,10 @@ def main(argv=None):
                         print(f"SQLite column layout matched: {count} table(s)")
                     print("TITUS native check passed")
                 else:
+                    if opt.incremental and (opt.backend != "direct" or opt.emit_asm or opt.target):
+                        raise TitusError(
+                            "--incremental requires --backend direct for local executables"
+                        )
                     if opt.compact and (opt.backend == "bytecode" or opt.target or opt.emit_asm):
                         raise TitusError("compact requires a local native executable")
                     if opt.provider != "openssl" and (
@@ -194,6 +222,7 @@ def main(argv=None):
                                 target=opt.target,
                                 provider=opt.provider,
                                 compact=opt.compact,
+                                incremental=opt.incremental,
                             ),
                         )
                     else:

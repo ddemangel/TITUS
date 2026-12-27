@@ -1,10 +1,20 @@
-# TITUS 0.6.0a1 • User manual
+# TITUS 0.7.0 • User manual
 
 [Start in French](docs/GUIDE_FR.md) · [Project overview](README.md) · [Security](SECURITY.md)
 
 ## Start with a working example
 
 Run `titus demo shop` for a signed order on the loopback interface or `titus new shop stationery` to copy its source. Use `titus run -` for trusted input on stdin. Relative file permissions then refer to the current directory. Use `titus convert source.titus --to python --project new-dir` to export a supported program and its helper sources. The same command accepts `.py` and `.rs` inputs and `--to rust` or `--to titus`. See the [five comparisons](examples/README.md) and [supported subset](docs/PORTABILITE_FR.md).
+
+## Verify a portable program
+
+`titus verify program.titus` executes the TITUS interpreter and compares its UTF-8 output with `bytecode`, `c11`, `direct`, `python`, `rust` and `roundtrip`. The last path converts TITUS to Python to Rust and back to TITUS, then executes the recovered program. Only `rust` requires Cargo. Its first build can fetch dependencies. Use the Python installation of TITUS. The standalone frozen CLI does not offer this command.
+
+- Add `--expect receipt.txt` to check against an independent expected output. CRLF and LF match. Other whitespace, including a final newline, matters.
+- Use `--engines bytecode python roundtrip` to run four paths with CPython alone. The TITUS interpreter is always the reference. A missing requested tool, failed assertion, nonzero exit, or difference fails the check. Diagnostics identify the first different line without echoing program output.
+- Write a business check such as `ensure(len(sales) == 1, "Expected one order")`. The portable form is a standalone statement with a boolean expression and a literal message. It remains active in optimized builds.
+- Use only trusted, small examples with deterministic output. The portable profile permits SQLite in memory. Verification copies declared adjacent regular input files ending in `.txt`, `.csv`, `.json` or `.bin` into temporary workspaces, up to 48 MiB total. For the file report select `--engines bytecode python rust roundtrip`. File hashing needs the dynamic TITUS engines.
+- Each program has 30 seconds to run. The comparison accepts up to 1 MiB per output. Temporary directories provide fresh inputs. Programs and build tools still have the ordinary permissions of the invoking user. Test individual inputs and results explicitly. Matching output cannot establish full equivalence or production safety.
 
 ## 1. Run a trusted file
 
@@ -152,6 +162,10 @@ The interpreter catches runtime failures. Structural errors such as invalid inde
 `for each i in range(a, b)` now streams integers in the dynamic engines. Assigning the range to a variable still builds a mutable list.
 
 ## 8. Native builds
+
+`titus build app.titus --backend direct --incremental -o app-1` caches the fixed runtime object for local direct executables. Use a new destination such as `app-2` after editing the program. The cache key covers the target, compiler driver and version, compilation flags, selected features and preprocessed runtime with headers. Every build still checks your program, generates assembly, assembles it and links against the selected libraries. A damaged entry is recompiled. The private directory `~/.cache/titus-direct-v1` stores runtime objects and can be removed between builds. Trust your local toolchain and cache. Use the default uncached build when changing compiler plugins or wrappers.
+
+`titus check` now stops after type checking and SQL analysis. Each SQL statement in the interpreter prepares its syntax on first execution and binds the current values on every iteration.
 
 The native expression parser and the C11 emitter run TITUS code. `python tools/build_core.py -o titus-core` rebuilds those stages from source and verifies matching translations. `TITUS_NATIVE_CORE="$PWD/titus-core" titusc examples/math.titus -o local-math` selects the trusted binary. Python still drives compilation.
 

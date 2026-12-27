@@ -291,6 +291,19 @@ class Writer:
                 self.write("}", False)
             self.names = saved
             return
+        if head == "ensure":
+            call = syntax.parse(t)
+            require(
+                call[:2] == ("call", "ensure") and len(call[2]) == 2,
+                "ensure expects a boolean and a message",
+            )
+            condition, kind = self.value(call[2][0])
+            require(kind == "bool", "ensure needs a boolean")
+            message = quoted(fixed(call[2][1]))
+            if self.rust and condition.startswith("(") and condition.endswith(")"):
+                condition = condition[1:-1]
+            self.write(f"{self.use('ensure')}({condition}, {message})" + self.fallible)
+            return
         if head == "print":
             a, k = self.value(syntax.parse(t[1:]))
             require(
@@ -528,6 +541,9 @@ def py_block(body, depth=0):
                 kind, name = map(const_text, v.args)
                 portable_name(kind, name)
                 out.append(prefix + "allow " + kind + " " + literal(name))
+            elif is_call(v, "ensure") and len(v.args) == 2:
+                cond, message = v.args
+                out.append(prefix + f"ensure({as_titus(cond)}, {literal(const_text(message))})")
             elif is_call(v, "print") and len(v.args) == 1:
                 out.append(prefix + "print " + as_titus(v.args[0]))
             else:

@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "titus-port"
-version = "0.6.0-alpha.1"
+version = "0.7.0"
 dependencies = [
  "aes-gcm",
  "getrandom 0.4.4",

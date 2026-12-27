@@ -1,6 +1,26 @@
 # Transporter un programme entre TITUS, Python et Rust
 
-Le convertisseur expérimental de TITUS 0.6.0a1 traite un fichier à la fois. Il sert à déplacer une règle de calcul, une vérification de signature ou une transaction de démonstration. Le code cible est du texte lisible et modifiable. Le convertisseur analyse le texte source sans exécuter le programme, sans importer ses dépendances et sans appeler un service distant.
+Le convertisseur expérimental de TITUS 0.7.0 traite un fichier à la fois. Il sert à déplacer une règle de calcul, une vérification de signature ou une transaction de démonstration. Le code cible est du texte lisible et modifiable. Le convertisseur analyse le texte source sans exécuter le programme, sans importer ses dépendances et sans appeler un service distant.
+
+## Vérifier une vente
+
+Depuis le dépôt installé avec Python, sur Linux ou macOS équipé de Cargo, d’un compilateur C, de SQLite et d’OpenSSL 3.5 ou plus récent, lancez le test complet.
+
+```bash
+titus verify examples/quickstart/04_orders_with_signature.titus --expect examples/quickstart/04_orders_with_signature.txt
+```
+
+Le test rejoue la même commande trois fois. Il compare le résultat des sept exécutions à un fichier de référence. Le dernier parcours traduit TITUS en Python, puis en Rust et enfin en TITUS avant de relancer le programme. Une différence indique la première ligne concernée. Les valeurs des sorties restent privées dans le diagnostic.
+
+| Quantité demandée | Stock restant | Commandes enregistrées | Total en centimes |
+|---|---|---|---|
+| 2 | 8 | 1 | 1 300 |
+| 3 | 7 | 1 | 1 950 |
+| 11 | 10 | 0 | 0 |
+
+Le fichier de référence correspond à la première ligne. Dans une copie, remplacez `quantity = 2` par `quantity = 3`. Le contrôle avec l’ancien reçu échoue à la ligne 7. Lancez votre copie avec `titus` pour examiner le résultat avant de changer votre référence. Une simple concordance entre moteurs ne détecterait pas une même erreur dans les sept calculs.
+
+Avec `--engines bytecode python roundtrip`, quatre parcours fonctionnent avec CPython seul. Pour le rapport signé, utilisez `--engines bytecode python rust roundtrip`. Les fichiers d’essai adjacents déclarés en lecture doivent être des fichiers ordinaires `.txt`, `.csv`, `.json` ou `.bin`, dans la limite de 48 Mio au total. Le contrôle accepte une sortie UTF-8 de 1 Mio par exécution. Il normalise les fins de ligne Windows et conserve les autres espaces et retours à la ligne. Les dossiers temporaires ne constituent pas une isolation de sécurité. Réservez cette commande aux programmes de confiance.
 
 ## Premier essai avec du Python écrit à la main
 
@@ -49,6 +69,7 @@ Les quatre sorties se terminent par `8`, `1` et `1300`. Dans un nouvel environne
 |---|---|
 | Structure | Une suite d’instructions, des noms locaux définis une fois, `if`, `else` et une boucle sur un intervalle entier à borne supérieure exclue. |
 | Valeurs | Entiers signés sur 64 bits, booléens, chaînes Unicode imprimables sur une ligne, concaténation explicite, `len`, `text` et affichage d’une valeur. Garder tous les calculs intermédiaires dans les limites de `i64`. |
+| Règle métier | `ensure(condition, "message")` sur une ligne, avec une condition booléenne et un texte littéral. Un échec arrête le programme dans chaque langage. |
 | Calcul | Addition, soustraction, multiplication, comparaisons et opérateurs logiques. La conversion ne démontre pas l’absence de dépassement. |
 | Ressources | Permissions en tête de fichier. SQLite en mémoire et `file_sha256` sur un fichier ordinaire nommé dans `allow read`. En Rust, lancer le programme depuis le dossier contenant le fichier. En Python et TITUS, placer la donnée à côté du programme. |
 | SQL | Une instruction par ligne, paramètres liés à des textes ou entiers nommés, `SELECT` affecté à une variable, lecture d’une colonne texte ou entière à un indice constant, écritures groupées par `once`. |

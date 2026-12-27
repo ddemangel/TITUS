@@ -29,6 +29,13 @@ items = db sql
   SELECT units FROM stock WHERE sku = 'A5'
 sales = db sql
   SELECT total FROM orders
+# Check the business rule, including the out-of-stock case.
+ensure(len(items) == 1, "Missing product")
+if quantity > 0 and quantity <= 10
+  ensure(len(sales) == 1, "Expected exactly one order after all retries")
+else
+  ensure(len(sales) == 0, "Invalid quantity must not create an order")
+
 print items[0].units
 print len(sales)
 if len(sales) > 0

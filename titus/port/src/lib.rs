@@ -34,6 +34,12 @@ type Outcome<T> = Result<T, Box<dyn std::error::Error>>;
 const LIMIT: usize = 16 * 1024 * 1024;
 const LABEL: &[u8] = b"TITUS/1:ML-KEM-768+HKDF-SHA256+AES-256-GCM";
 
+pub fn ensure(condition: bool, message: &str) -> Outcome<()> {
+    if !condition {
+        return Err(message.into());
+    }
+    Ok(())
+}
 pub fn join(left: &str, right: &str) -> String {
     format!("{left}{right}")
 }

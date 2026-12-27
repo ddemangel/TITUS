@@ -26,6 +26,7 @@ def main():
         for name in (
             "titus/studio.html",
             "titus/convert.py",
+            "titus/verification.py",
             "titus/portable.py",
             "titus/port/LICENSE",
             "titus/port/Cargo.toml",
@@ -100,6 +101,19 @@ def main():
             if "1 order • 1300 cents" not in execute(bin_dir / "titus", "demo", "shop"):
                 raise SystemExit("shop demo failed")
             portable = ROOT / "examples/quickstart/04_orders_with_signature.titus"
+            check = execute(
+                bin_dir / "titus",
+                "verify",
+                portable,
+                "--expect",
+                portable.with_suffix(".txt"),
+                "--engines",
+                "python",
+                "bytecode",
+                "roundtrip",
+            )
+            if "PASS 4 executions and expected file agree" not in check:
+                raise SystemExit("installed verification failed")
             execute(
                 bin_dir / "titus", "convert", portable, "--to", "python", "--project", "py-shop"
             )

@@ -272,13 +272,77 @@ def _tool(args, step):
         )
 
 
+def _runtime_object(folder, cc, options):
+    """Reuse only the fixed direct runtime. Re-preprocess all C headers on every build."""
+    import hashlib
+    import json
+    import shutil
+    import stat
+    import sys
+    from tempfile import NamedTemporaryFile
+
+    cache = Path.home() / ".cache" / "titus-direct-v1"
+    cache.mkdir(parents=True, mode=0o700, exist_ok=True)
+    entry = cache.lstat()
+    if not stat.S_ISDIR(entry.st_mode) or entry.st_uid != os.getuid() or entry.st_mode & 0o077:
+        raise TitusError("incremental builds require a private ~/.cache/titus-direct-v1 directory")
+
+    source = folder / "runtime.i"
+    obj = folder / "runtime.o"
+    _tool(
+        [*cc, *options, "-E", str(NATIVE / "direct.c"), "-o", str(source)], "runtime preprocessing"
+    )
+    driver = Path(shutil.which(cc[0]) or cc[0]).resolve(strict=True)
+    version = subprocess.run([*cc, "--version"], capture_output=True, timeout=30)
+    if version.returncode:
+        raise TitusError("cannot identify CC for incremental build")
+    digest = hashlib.sha256(
+        json.dumps([host_target(), str(driver), cc, options], ensure_ascii=True).encode()
+    )
+    with driver.open("rb") as f:
+        digest.update(hashlib.file_digest(f, "sha256").digest())
+    digest.update(hashlib.sha256(version.stdout).digest())
+    digest.update(source.read_bytes())
+    cached = cache / digest.hexdigest()
+    if not cached.is_symlink() and cached.is_file() and cached.stat().st_size <= 64 * 1024 * 1024:
+        raw = cached.read_bytes()
+        checksum, content = raw[:32], raw[32:]
+        if content and hashlib.sha256(content).digest() == checksum:
+            obj.write_bytes(content)
+            print("Reused direct runtime", file=sys.stderr)
+            return obj
+    _tool([*cc, *options, "-c", str(source), "-o", str(obj)], "runtime compilation")
+    content = obj.read_bytes()
+    if len(content) + 32 <= 64 * 1024 * 1024:
+        with NamedTemporaryFile(dir=cache, delete=False) as f:
+            tmp = Path(f.name)
+            try:
+                f.write(hashlib.sha256(content).digest())
+                f.write(content)
+                f.close()
+                tmp.replace(cached)
+            finally:
+                tmp.unlink(missing_ok=True)
+    print("Compiled direct runtime", file=sys.stderr)
+    return obj
+
+
 def build_direct(
-    path, output=None, *, emit_asm=False, target=None, provider="openssl", compact=False
+    path,
+    output=None,
+    *,
+    emit_asm=False,
+    target=None,
+    provider="openssl",
+    compact=False,
+    incremental=False,
 ):
     """Assemble TITUS code, then link it with the unmodified runtime via a fixed ABI."""
     src = Path(path).absolute()
     if src.suffix != ".titus":
         raise TitusError("expected a .titus source file")
+    if incremental and (emit_asm or target or os.name != "posix"):
+        raise TitusError("incremental builds require a local POSIX direct executable")
     if target and not emit_asm:
         raise TitusError("cross-target output requires --emit-asm")
     dst = Path(output).absolute() if output else src.with_suffix(".s" if emit_asm else ".direct")
@@ -301,15 +365,23 @@ def build_direct(
             libs = native_libraries(features, provider)
             if provider == "rustcrypto":
                 definitions.append("-DTITUS_RUSTCRYPTO=1")
+            options = [
+                "-std=c11",
+                *flags("CPPFLAGS"),
+                *flags("CFLAGS", "-O2"),
+                *compact_flags(compact),
+                *definitions,
+            ]
+            runtime = NATIVE / "direct.c"
+            if incremental:
+                runtime = _runtime_object(
+                    folder, cc, [opt for opt in options if not opt.startswith("-Wl,")]
+                )
             _tool(
                 [
                     *cc,
-                    "-std=c11",
-                    *flags("CPPFLAGS"),
-                    *flags("CFLAGS", "-O2"),
-                    *compact_flags(compact),
-                    *definitions,
-                    str(NATIVE / "direct.c"),
+                    *options,
+                    str(runtime),
                     str(obj),
                     "-o",
                     str(artifact),

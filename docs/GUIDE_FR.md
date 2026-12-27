@@ -1,10 +1,18 @@
-# TITUS 0.6.0a1 • Guide utilisateur
+# TITUS 0.7.0 • Guide utilisateur
 
 **TITUS is the ultimate simplicity**
 
 **Première commande en quelques secondes.** Ouvrez [TITUS-Boutique.html](../TITUS-Boutique.html) depuis l’archive extraite. Cliquez sur **Signer et commander** puis **Renvoyer deux fois**. La papeterie affiche une seule vente de 13 € et 8 carnets restants. Modifiez la quantité pour voir la signature refusée. Le programme effectivement exécuté se trouve sous la boutique.
 
 **Après installation**, `titus demo shop` rejoue le cas avec un client et un serveur HTTP locaux et une base SQLite sur disque. Un espace ajouté à l’identifiant désigne une autre commande. Gardez donc le même identifiant lors d’une relance. Retrouvez les [cinq exemples avec leur code TITUS, Python et Rust](../examples/README.md) et le [guide du convertisseur dans les six sens](PORTABILITE_FR.md).
+
+**Vérifier la même vente sur quatre parcours** depuis le dépôt installé avec Python.
+
+```bash
+titus verify examples/quickstart/04_orders_with_signature.titus --expect examples/quickstart/04_orders_with_signature.txt --engines bytecode python roundtrip
+```
+
+Vous devez obtenir `PASS 4 executions and expected file agree`. Pour exécuter aussi le C11, l’assembleur direct et Rust, retirez `--engines bytecode python roundtrip` sur une machine équipée des [outils nécessaires](COMPILATEUR_FR.md) et de Cargo. [Comprendre les résultats](PORTABILITE_FR.md#vérifier-une-vente).
 
 [Cinq incidents à reproduire](CAS_REELS.md) · [Applications et nouveautés](ATELIER_FR.md) · [Détails cryptographiques](CRYPTO.md) · [Résultats de validation](VALIDATION.md) · [Manuel anglais](../MANUAL.md)
 

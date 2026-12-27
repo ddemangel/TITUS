@@ -1,4 +1,4 @@
-# TITUS 0.6.0a1 · Atelier pratique
+# TITUS 0.7.0 · Atelier pratique
 
 La démonstration de migration `titus demo schema`, les six applications initiales et [les cinq nouveaux incidents](CAS_REELS.md) utilisent des données fictives. Pour découvrir le langage sans installer Python, ouvrir [Studio](../titus/studio.html) dans un navigateur récent après extraction. Pour lancer les applications complètes, se placer à la racine du dossier et utiliser Python 3.11 ou plus récent avec pip et venv.
 

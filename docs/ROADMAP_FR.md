@@ -1,8 +1,12 @@
-# TITUS 0.6.0a1 · De la première syntaxe à la 1.0
+# TITUS 0.7.0 · De la première syntaxe à la 1.0
 
 Cette version livre plusieurs fonctions encore expérimentales des étapes ultérieures. Les numéros ci-dessous organisent le travail. Ils ne désignent pas dix versions publiées.
 
-## Trois priorités après cette alpha
+## Nouveautés de la version 0.7
+
+`titus verify` compare les sorties à une référence, `ensure` conserve les règles métier lors des conversions et `--incremental` réutilise le runtime du backend direct. [Essayer la vente contrôlée](PORTABILITE_FR.md#vérifier-une-vente).
+
+## Trois priorités après cette version
 
 1. Observer les premiers essais de la [boutique](../examples/README.md) sur Mac, Linux et Windows, puis publier les résultats de la matrice de tests.
 2. Étendre [le convertisseur](PORTABILITE_FR.md) en gardant un contrôle d’exécution dans chaque langage et des erreurs explicites pour les cas hors profil.

@@ -1,4 +1,6 @@
-# Ce qui change dans TITUS 0.5.0a1
+# Performances de TITUS 0.7.0
+
+Pour un contrôle sans construction d’exécutable, `titus check` s’arrête après l’analyse des types et du SQL. Pour une boucle SQL interprétée, la syntaxe est réutilisée et les paramètres sont liés à chaque tour. Lors de compilations successives, [le mode direct incrémental](COMPILATEUR_FR.md) permet de réutiliser l’objet compilé du runtime. Ces optimisations concernent des étapes différentes. Mesurez séparément le contrôle, la compilation et l’exécution du programme final.
 
 ## Essayer un cas complet
 
