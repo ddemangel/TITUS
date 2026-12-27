@@ -25,6 +25,8 @@ jobs:
           python -m pip install ".[browser]"
           python -m playwright install --with-deps chromium
           python tools/browser_canary.py
+          python tools/studio_canary.py
+          python tools/shop_canary.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

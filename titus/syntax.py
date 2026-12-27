@@ -48,6 +48,37 @@ BUILTINS = KEY_FUNCTIONS | {
     "read_lines",
     "number",
 }
+PERMISSIONS = ("database", "read", "key", "write", "network", "listen")
+DATA_FUNCTIONS = {
+    "pack_text",
+    "unpack_text",
+    "ensure",
+    "json_parse",
+    "json_text",
+    "csv_parse",
+    "csv_text",
+    "read_csv",
+    "read_json",
+    "read_text",
+    "write_text",
+    "write_json",
+    "write_csv",
+    "read_base64",
+    "write_base64",
+    "file_sha256",
+    "sha256",
+}
+NET_FUNCTIONS = {
+    "get_json_stream",
+    "wait_any",
+    "cancel",
+    "get_json",
+    "post_json",
+    "serve_json",
+    "get_json_async",
+    "get_json_many",
+    "wait",
+}
 LEVELS = (("or",), ("and",), ("==", "!=", "<", ">", "<=", ">="), ("+", "-"), ("*", "/"))
 
 
@@ -124,14 +155,22 @@ def blocks(source):
             sql = None
         if indent > stack[-1][0]:
             parent = stack[-1][1]
-            if not parent or parent[-1]["t"][0][1] not in (
-                "type",
-                "function",
-                "if",
-                "else",
-                "for",
-                "try",
-                "catch",
+            statement = parent[-1]["t"] if parent else []
+            captures_once = statement[1:3] == [("op", "="), ("name", "once")]
+            if (
+                not statement
+                or not captures_once
+                and statement[0][1]
+                not in (
+                    "type",
+                    "function",
+                    "if",
+                    "else",
+                    "for",
+                    "try",
+                    "catch",
+                    "once",
+                )
             ):
                 raise TitusError(f"line {n}: unexpected indentation")
             if len(stack) >= 100:
@@ -162,13 +201,45 @@ def validate(nodes, top=True, in_function=False):
 
         if head in ("allow", "function", "type") and not top:
             bad(f"'{head}' must be at the top level")
+        if head == "use" and len(parts) == 2 and parts[1][0] == "name" and not top:
+            bad("use must be at the top level")
+        captured = words[1:3] == ["=", "once"]
+        if (head == "once" or captured) and node["body"]:
+            from .sql import prepare
+
+            try:
+                expr = parse(parts[2:] if captured else parts)
+            except TitusError as exc:
+                bad(str(exc))
+            if expr[:2] != ("call", "once") or len(expr[2]) != 3 or expr[2][0][0] != "var":
+                bad('use once(db, "scope", request_id) with an indented SQL block')
+            db, scope, request = expr[2]
+            if any(item[0] not in ("str", "var", "field") for item in (scope, request)):
+                bad("once expects a scope and a request ID as text")
+            for item in (scope, request):
+                while item[0] == "field":
+                    item = item[1]
+                if item[0] not in ("var", "str"):
+                    bad("once expects plain names, fields or text")
+            if db[1] in WORDS:
+                bad("once expects a database variable")
+            for stmt in node["body"]:
+                if stmt["t"] != [("name", db[1]), ("name", "sql")] or stmt["body"]:
+                    bad("once only accepts SQL writes on the selected database")
+                try:
+                    query = prepare("\n".join(stmt["sql"]))
+                except TitusError as exc:
+                    bad(str(exc))
+                if query.verb not in ("insert", "update", "delete"):
+                    bad("once expects INSERT, UPDATE or DELETE")
+                stmt["prepared"] = query
+            if captured and head == db[1]:
+                bad("store the result in a separate variable")
+            node["once"] = (db, scope, request)
+            node["receipt"] = head if captured else None
         if head == "allow":
-            if (
-                len(parts) != 3
-                or words[1] not in ("database", "read", "key")
-                or parts[2][0] != "str"
-            ):
-                bad('use: allow database|read|key "path"')
+            if len(parts) != 3 or words[1] not in PERMISSIONS or parts[2][0] != "str":
+                bad('use: allow database|read|write|key|network|listen "resource"')
             if not words[2][1:-1] or "{" in words[2] or "}" in words[2]:
                 bad("use a literal, non-empty permission path")
         if head in ("if", "else", "function", "for", "type", "try", "catch") and not node["body"]:

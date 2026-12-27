@@ -7,9 +7,15 @@
 
 static int depth = 0, current_line = 0;
 static size_t live_objects = 0;
+#ifdef TITUS_USES_ONCE
+static void once_abort(void);
+#endif
 static void fail(const char *m) {
     fflush(stdout);
     fprintf(stderr, "TITUS error at line %d: %s\n", current_line, m);
+#ifdef TITUS_USES_ONCE
+    once_abort();
+#endif
     exit(1);
 }
 #define CHECKED(name, builtin)                                                                     \
@@ -159,18 +165,42 @@ static Obj *to_text(long long i) {
     return text_new(b, n);
 }
 static Obj *bool_text(long long b) { return text_new(b ? "True" : "False", b ? 4 : 5); }
-static Obj *list_text(Obj *l) {
-    Obj *out = text_new("[", 1), *sep = text_new(", ", 2), *end = text_new("]", 1);
-    for (long long i = 0; i < l->len; i++) {
-        if (i)
-            own(&out, concat(out, sep));
-        Obj *part = l->kind == OBJS ? retain(l->items[i].o) : to_text(l->items[i].i);
-        own(&out, concat(out, part));
-        release(part);
+/* Build into one geometrically growing buffer. Concatenating the full
+ * prefix on every iteration costs quadratic time for long lists. */
+static void extend_text(Obj *out, const char *part, size_t n) {
+    if (n > LLONG_MAX || (uint64_t)out->len + n >= SIZE_MAX)
+        fail("text too large");
+    long long next = add(out->len, (long long)n);
+    if (next >= out->cap) {
+        long long cap = out->cap ? out->cap : 64;
+        while (cap <= next) {
+            if (cap > LLONG_MAX / 2 || (uint64_t)cap > SIZE_MAX / 2)
+                fail("text too large");
+            cap *= 2;
+        }
+        out->bytes = grow(out->bytes, (size_t)cap);
+        out->cap = cap;
     }
-    own(&out, concat(out, end));
-    release(sep);
-    release(end);
+    memcpy(out->bytes + out->len, part, n);
+    out->len = next;
+    out->bytes[next] = 0;
+}
+static Obj *list_text(Obj *l) {
+    Obj *out = new_obj(TEXT);
+    extend_text(out, "[", 1);
+    for (long long i = 0; i < l->len; i++) {
+        if (i) extend_text(out, ", ", 2);
+        if (l->kind == OBJS) {
+            Obj *item = l->items[i].o;
+            extend_text(out, item->bytes, (size_t)item->len);
+        } else {
+            char buffer[32];
+            int n = snprintf(buffer, sizeof buffer, "%lld", l->items[i].i);
+            if (n < 0 || (size_t)n >= sizeof buffer) fail("integer formatting failed");
+            extend_text(out, buffer, (size_t)n);
+        }
+    }
+    extend_text(out, "]", 1);
     return out;
 }
 static void write_text(Obj *t) {

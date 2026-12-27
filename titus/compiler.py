@@ -1,4 +1,4 @@
-"""TITUS native backend. Compile typed expressions to reference-counted C11."""
+"""Shared native type checking, function specialization and typed instruction lowering."""
 
 import ctypes.util
 import os
@@ -11,14 +11,16 @@ from pathlib import Path
 
 from . import sql
 from .crypto import key_path
+from .frontend import parse, parser_session
+from .packages import expand
 from .syntax import (
     BUILTINS,
+    DATA_FUNCTIONS,
     KEY_FUNCTIONS,
+    NET_FUNCTIONS,
     WORDS,
     TitusError,
-    blocks,
     interpolate,
-    parse,
 )
 
 PRIVATE_TYPES = ("signing_private", "encryption_private")
@@ -89,29 +91,27 @@ def unify(old, new):
     return old == new
 
 
-# C emission
+# Intermediate operations have named slots, immediate integers and typed operands.
+# Neither emitter has to parse source text or the output of the other emitter.
 class Function:
     def __init__(self, program, params=(), top=False):
         self.program, self.top, self.params = program, top, [n for n, _ in params]
         self.vars = dict(params)
         self.ready = set(self.params)  # variables that surely have a value
-        self.lines, self.temps, self.result = [], [], None
+        self.ops, self.temps, self.result = [], [], None
 
-    def emit(self, s):
-        self.lines.append("    " + s)
+    def emit(self, operation, *args):
+        self.ops.append((operation, *args))
 
     def temp(self, typ):
         name = f"t{len(self.temps)}"
         self.temps.append((name, typ))
         return name
 
-    def put(self, typ, value, owned=True):
-        """Store a C expression in a new temporary; objects are released when replaced or at exit."""
+    def put(self, typ, op, *args, owned=True):
+        """Make a typed temporary. Object results are either owned or borrowed."""
         name = self.temp(typ)
-        if is_obj(typ):
-            self.emit(f"{'own' if owned else 'share'}(&{name}, {value});")
-        else:
-            self.emit(f"{name} = {value};")
+        self.emit("put", name, typ, owned, op, args)
         return name, typ
 
     def need(self, e, want):
@@ -124,7 +124,7 @@ class Function:
         if typ == "text":
             return c, typ
         if typ in PRIVATE_TYPES or typ == "secret":
-            return self.put("text", 'text_new("<secret>",8)')
+            return self.put("text", "masked")
         if typ == "nothing":
             raise TitusError("nothing to print")
         if isinstance(typ, RecordType) or (
@@ -134,21 +134,34 @@ class Function:
         if typ == "db":
             raise TitusError("a database cannot be shown")
         f = "to_text" if typ == "int" else "bool_text" if typ == "bool" else "list_text"
-        return self.put("text", f"{f}({c})")
+        return self.put("text", f, c)
 
     def literal(self, s):
         out = None
         for part, tree in interpolate(s):
             pieces = []
             if part:
-                pieces.append(
-                    self.put("text", f"text_new({cstring(part)}, {len(part.encode())})")[0]
-                )
+                if (
+                    self.program.compact
+                    and 1024 <= len(part) <= 16 * 1024 * 1024
+                    and len(part.encode()) <= 16 * 1024 * 1024
+                ):
+                    from .data import pack_text
+
+                    packed = pack_text(part)
+                    if packed.startswith("tp1z:") and len(packed) + 512 < len(part.encode()):
+                        self.program.features.add("pack")
+                        framed = self.put("text", "literal", packed)[0]
+                        pieces.append(self.put("text", "unpack_text", framed)[0])
+                    else:
+                        pieces.append(self.put("text", "literal", part)[0])
+                else:
+                    pieces.append(self.put("text", "literal", part)[0])
             if tree:
                 pieces.append(self.as_text(*self.expr(tree))[0])
             for piece in pieces:
-                out = self.put("text", f"concat({out}, {piece})")[0] if out else piece
-        return (out, "text") if out else self.put("text", 'text_new("", 0)')
+                out = self.put("text", "concat", out, piece)[0] if out else piece
+        return (out, "text") if out else self.put("text", "literal", "")
 
     def push(self, lst, typ, item):
         c, t = self.expr(item)
@@ -157,7 +170,7 @@ class Function:
         ):
             raise TitusError("all items of a list must have the same type (number, text or record)")
         typ.item = t
-        self.emit(f"push_{'int' if t == 'int' else 'obj'}({lst}, {c});")
+        self.emit("push_int" if t == "int" else "push_obj", lst, c)
 
     def expr(self, e):
         kind = e[0]
@@ -165,47 +178,47 @@ class Function:
             value = e[1].lstrip("0") or "0"
             if "." in value or len(value) > 19 or int(value) > 2**63 - 1:
                 raise TitusError("native numbers must be signed 64-bit integers")
-            return self.put("int", f"{value}LL")
+            return self.put("int", "integer", int(value))
         if kind == "apply":
             raise TitusError("function values require the interpreter")
         if kind == "bool":
-            return self.put("bool", "1" if e[1] else "0")
+            return self.put("bool", "copy", int(e[1]))
         if kind == "str":
             return self.literal(e[1])
         if kind == "list":
             typ = ListType()
-            name, _ = self.put(typ, "new_obj(INTS)")
+            name, _ = self.put(typ, "new_list")
             for item in e[1]:
                 self.push(name, typ, item)
             return name, typ
         if kind == "var":
             if e[1] not in self.ready:
                 raise TitusError(f"'{e[1]}' may have no value here")
-            return self.put(self.vars[e[1]], "v_" + e[1], owned=False)
+            return self.put(self.vars[e[1]], "copy", "v_" + e[1], owned=False)
         if kind == "field":
             c, typ = self.expr(e[1])
             if not isinstance(typ, RecordType):
                 raise TitusError("only a record has fields")
             i, ft = typ.field(e[2])
-            return self.put(ft, f"{c}->items[{i}].{slot(ft)}", owned=False)
+            return self.put(ft, "field", c, i, owned=False)
         if kind == "index":
             c, typ = self.expr(e[1])
             if not isinstance(typ, ListType) or not typ.item:
                 raise TitusError("only a list with known items can be indexed")
             i = self.need(e[2], "int")
-            return self.put(typ.item, f"at({c}, {i}).{slot(typ.item)}", owned=False)
+            return self.put(typ.item, "index", c, i, owned=False)
         if kind == "call":
             return self.call(e[1], e[2])
         if kind == "un":
             if e[1] == "not":
-                return self.put("bool", "!" + self.need(e[2], "bool"))
-            return self.put("int", f"sub(0, {self.need(e[2], 'int')})")
+                return self.put("bool", "not", self.need(e[2], "bool"))
+            return self.put("int", "sub", 0, self.need(e[2], "int"))
         _, op, a, b = e
         if op in ("and", "or"):
-            c, _ = self.put("bool", self.need(a, "bool"))
-            self.emit(f"if ({c if op == 'and' else '!' + c}) {{")
-            self.emit(f"{c} = {self.need(b, 'bool')};")
-            self.emit("}")
+            c, _ = self.put("bool", "copy", self.need(a, "bool"))
+            self.emit("if", c, op == "or")
+            self.emit("move", c, self.need(b, "bool"))
+            self.emit("end")
             return c, "bool"
         if op == "/":
             raise TitusError("division is not supported by the compiler yet")
@@ -220,15 +233,15 @@ class Function:
             raise TitusError(f"cannot use '{op}' on {tx} and {ty}")
         if tx == "text":
             if op == "+":
-                return self.put("text", f"concat({x}, {y})")
+                return self.put("text", "concat", x, y)
             if op in ("==", "!="):
-                return self.put("bool", f"{'' if op == '==' else '!'}same({x}, {y})")
+                return self.put("bool", "same" if op == "==" else "different", x, y)
         elif op in ("==", "!="):
-            return self.put("bool", f"{x} {op} {y}")
+            return self.put("bool", "compare", op, x, y)
         elif tx == "int":
             if op in ("+", "-", "*"):
-                return self.put("int", f"{ {'+': 'add', '-': 'sub', '*': 'mul'}[op] }({x}, {y})")
-            return self.put("bool", f"{x} {op} {y}")
+                return self.put("int", {"+": "add", "-": "sub", "*": "mul"}[op], x, y)
+            return self.put("bool", "compare", op, x, y)
         raise TitusError(f"cannot use '{op}' on {tx}")
 
     def crypto(self, name, args):
@@ -244,12 +257,12 @@ class Function:
             if len(args) != len(expected):
                 raise TitusError(f"{name} expects {len(expected)} value(s)")
             values = [self.need(arg, typ) for arg, typ in zip(args, expected, strict=True)]
-            return self.put(result, f"pq_{name}({', '.join(values)})")
+            return self.put(result, "pq_" + name, *values)
         if name in ("signing_keys", "encryption_keys"):
             if args:
                 raise TitusError(f"{name} expects no arguments")
             typ, alg = self.program.pairs[name]
-            return self.put(typ, f"pq_generate({alg})")
+            return self.put(typ, "pq_generate", alg)
         self.program.features.add("keys")
         if len(args) != (2 if name == "save_key" else 1) or args[0][0] != "str":
             raise TitusError(f"{name} needs a fixed key filename")
@@ -261,9 +274,9 @@ class Function:
             key, typ = self.expr(args[1])
             if typ not in PRIVATE_TYPES:
                 raise TitusError("save_key expects a private key")
-            return self.put("bool", f"pq_save({cstring(str(path))},{key})")
+            return self.put("bool", "pq_save", str(path), key)
         typ, alg = self.program.pairs[name.removeprefix("load_")]
-        return self.put(typ, f"pq_load({cstring(str(path))},{alg})")
+        return self.put(typ, "pq_load", str(path), alg)
 
     def call(self, name, args):
         if name in ("len", "text", "append"):
@@ -275,7 +288,7 @@ class Function:
             if name == "len":
                 if typ != "text" and not isinstance(typ, ListType):
                     raise TitusError("len needs a text or a list")
-                return self.put("int", f"length({c})")
+                return self.put("int", "length", c)
             if not isinstance(typ, ListType):
                 raise TitusError("append needs a list")
             self.push(c, typ, args[1])
@@ -283,17 +296,46 @@ class Function:
         if name in ("secret", "sum"):
             if len(args) != 1:
                 raise TitusError(f"{name} expects one value")
+            if name == "sum" and args[0][:2] == ("call", "range"):
+                bounds = args[0][2]
+                if len(bounds) != 2:
+                    raise TitusError("range needs a start and an end")
+                start, end = (self.need(a, "int") for a in bounds)
+                self.program.features.add("range")
+                return self.put("int", "sum_range", start, end)
             value, typ = self.expr(args[0])
             if name == "secret":
                 if typ == "nothing":
                     raise TitusError("secret expects a value")
-                return self.put("secret", "0")
+                return self.put("secret", "copy", 0)
             if not isinstance(typ, ListType) or typ.item not in ("int", None):
                 raise TitusError("sum expects a list of integers")
             typ.item = "int"
-            return self.put("int", f"sum_ints({value})")
+            return self.put("int", "sum_ints", value)
         if name in KEY_FUNCTIONS:
             return self.crypto(name, args)
+        if (
+            name in ("pack_text", "unpack_text")
+            and name not in self.program.defs
+            and name not in self.program.types
+        ):
+            if len(args) != 1:
+                raise TitusError(name + " expects a text")
+            self.program.features.add("pack")
+            return self.put("text", name, self.need(args[0], "text"))
+        if name == "ensure" and name not in self.program.defs and name not in self.program.types:
+            if len(args) != 2:
+                raise TitusError("ensure expects a boolean and a message")
+            ok = self.need(args[0], "bool")
+            message = self.need(args[1], "text")
+            self.emit("ensure", ok, message)
+            return ok, "bool"
+        if (
+            name in DATA_FUNCTIONS | NET_FUNCTIONS
+            and name not in self.program.defs
+            and name not in self.program.types
+        ):
+            raise TitusError(f"{name} requires the interpreter")
         if name in BUILTINS and name != "database":
             raise TitusError(f"{name} requires the interpreter in this position")
         if name == "database":
@@ -308,21 +350,21 @@ class Function:
                 for a in self.program.allowed
             ):
                 raise TitusError(f'permission denied: add  allow database "{args[0][1]}"')
-            return self.put("db", f"db_open({cstring(path)})")
+            return self.put("db", "db_open", path)
         if name in self.program.types:
             typ = self.program.types[name]
             if len(args) != len(typ.fields):
                 raise TitusError(f"{name} expects {len(typ.fields)} value(s)")
-            record, _ = self.put(typ, "new_obj(RECORD)")
+            record, _ = self.put(typ, "new_record")
             for arg, (_, ft) in zip(args, typ.fields, strict=True):
                 value = self.need(arg, ft)
-                self.emit(f"add_{'obj' if is_obj(ft) else 'int'}({record}, {value});")
+                self.emit("add_obj" if is_obj(ft) else "add_int", record, value)
             return record, typ
         values = [self.expr(a) for a in args]
         symbol, result = self.program.instance(name, [t for _, t in values])
-        return self.put(result, f"{symbol}({', '.join(c for c, _ in values)})")
+        return self.put(result, "call", symbol, *(c for c, _ in values))
 
-    def assign(self, name, typ, value):
+    def assign(self, name, typ, value, index=None):
         if (
             name in WORDS
             or name in self.program.defs
@@ -334,7 +376,7 @@ class Function:
             raise TitusError("this function gives no value")
         if not unify(self.vars.setdefault(name, typ), typ):
             raise TitusError(f"'{name}' cannot change type")
-        self.emit(f"share(&v_{name}, {value});" if is_obj(typ) else f"v_{name} = {value};")
+        self.emit("assign", "v_" + name, typ, value, index)
         self.ready.add(name)
 
     def value(self, node, t):
@@ -353,33 +395,30 @@ class Function:
             params.append((c, vt))
         query = prepared.text
         row = self.program.check_sql(prepared)
-        out, _ = self.put(ListType(row), "new_obj(INTS)")
-        self.emit(f"{{ sqlite3_stmt *st = sql_prepare({db}, {cstring(query)});")
-        if row:
-            self.emit(
-                f'if (sqlite3_column_count(st) != {len(row.fields)}) fail("SQL result schema changed");'
-            )
-            for index, (column, _) in enumerate(row.fields):
-                self.emit(f"check_column(st,{index},{cstring(column)});")
-        for n, (c, vt) in enumerate(params, 1):
-            self.emit(f"bind_{vt}(st, {n}, {c});")
-        self.emit(f"while (sql_step({db}, st)) {{")
-        if row:
-            self.emit("Obj *row = new_obj(RECORD);")
-            for i, (_, ft) in enumerate(row.fields):
-                if ft == "int":
-                    self.emit(f"add_int(row, col_int(st, {i}));")
-                else:
-                    self.emit(f"{{ Obj *v = col_text(st, {i}); add_obj(row, v); release(v); }}")
-            self.emit(f"push_obj({out}, row); release(row);")
-        self.emit("}")
-        self.emit("sqlite3_finalize(st); }")
-        return out, self.temps[int(out[1:])][1]
+        out, typ = self.put(ListType(row), "new_list")
+        self.emit("query", out, db, query, row, params)
+        return out, typ
 
-    def cleanup(self):
-        return [f"release({n});" for n, t in self.temps if is_obj(t)] + [
-            f"release(v_{n});" for n, t in self.vars.items() if is_obj(t)
-        ]
+    def once(self, node):
+        db, scope, request = node["once"]
+        handle = self.need(db, "db")
+        sc, rid = self.need(scope, "text"), self.need(request, "text")
+        self.program.features.add("once")
+        plan = []
+        # Materialize all arguments before taking the write lock, exactly as in Python.
+        for child in node["body"]:
+            query = child["prepared"]
+            args = [self.expr(tree) for tree in query.params]
+            if any(typ not in ("int", "text") for _, typ in args):
+                raise TitusError("once accepts only integers and text")
+            self.program.check_sql(query)
+            plan.append((child["n"], query.text, args))
+        capture = node["receipt"]
+        self.emit("once", node["n"], handle, sc, rid, plan, bool(capture))
+        if capture:
+            text, typ = self.put("text", "receipt")
+            self.assign(capture, typ, text)
+            self.emit("end_receipt", node["n"])
 
     def block(self, nodes):
         branch = None
@@ -388,22 +427,24 @@ class Function:
             w = t[0][1]
             try:
                 if w != "else":
-                    self.emit(f"current_line = {node['n']};")
+                    self.emit("line", node["n"])
                 if w == "else":
                     if not branch or len(t) != 1:
                         raise TitusError("'else' without 'if'")
                     before, after_if = branch
                     self.ready = set(before)
-                    self.emit("else {")
+                    self.emit("else")
                     self.block(node["body"])
-                    self.emit("}")
+                    self.emit("end")
                     self.ready = after_if & self.ready
                     branch = None
                     continue
                 branch = None
-                if w == "allow":
-                    if t[1][1] == "read":
-                        raise TitusError("read permissions require the interpreter")
+                if "once" in node:
+                    self.once(node)
+                elif w == "allow":
+                    if t[1][1] not in ("database", "key"):
+                        raise TitusError(f"{t[1][1]} permissions require the interpreter")
                 elif w in ("try", "catch"):
                     raise TitusError("try/catch requires the interpreter")
                 elif w == "type":
@@ -415,9 +456,9 @@ class Function:
                 elif w == "if":
                     c = self.need(parse(t[1:]), "bool")
                     before = set(self.ready)
-                    self.emit(f"if ({c}) {{")
+                    self.emit("if", c, False)
                     self.block(node["body"])
-                    self.emit("}")
+                    self.emit("end")
                     branch = (before, self.ready)
                     self.ready = set(before)
                 elif w == "for":
@@ -429,18 +470,18 @@ class Function:
                         if bounds[:2] != ("call", "_range") or len(bounds[2]) != 2:
                             raise TitusError("range needs a start and an end")
                         start, end = (self.need(a, "int") for a in bounds[2])
-                        typ, value = "int", i
-                        self.emit(f"for ({i} = {start}; {i} < {end}; {i}++) {{")
+                        typ, value, index = "int", i, None
+                        self.emit("range", i, start, end)
                     else:
                         lst, lt = self.value(node, t[4:])
                         if not isinstance(lt, ListType) or not lt.item:
                             raise TitusError("cannot tell what this list holds")
-                        typ, value = lt.item, f"{lst}->items[{i}].{slot(lt.item)}"
-                        self.emit(f"for ({i} = 0; {i} < {lst}->len; {i}++) {{")
+                        typ, value, index = lt.item, lst, i
+                        self.emit("each", i, lst)
                     before = set(self.ready)
-                    self.assign(t[2][1], typ, value)
+                    self.assign(t[2][1], typ, value, index)
                     self.block(node["body"])
-                    self.emit("}")
+                    self.emit("end")
                     self.ready = before
                 elif w == "return":
                     if self.top:
@@ -449,12 +490,7 @@ class Function:
                     if typ == "nothing" or (self.result and not unify(self.result, typ)):
                         raise TitusError("all 'return' lines must give the same type")
                     self.result = self.result or typ
-                    if is_obj(typ):
-                        self.emit(f"{{ Obj *result = retain({c});")
-                    else:
-                        self.emit(f"{{ long long result = {c};")
-                    self.emit("CLEANUP")
-                    self.emit("current_line = caller_line; depth--; return result; }")
+                    self.emit("return", c, typ)
                 elif w == "print":
                     if (
                         len(t) > 2
@@ -467,14 +503,14 @@ class Function:
                             values = [self.as_text(*self.expr(x))[0] for x in tree[2]]
                             for index, value in enumerate(values):
                                 if index:
-                                    self.emit("putchar(' ');")
-                                self.emit(f"write_text({value});")
-                            self.emit("putchar(10);")
+                                    self.emit("space")
+                                self.emit("write_text", value)
+                            self.emit("newline")
                             continue
                     c, typ = self.value(node, t[1:])
                     if typ == "nothing":
                         raise TitusError("nothing to print")
-                    self.emit(f"print_text({self.as_text(c, typ)[0]});")
+                    self.emit("print_text", self.as_text(c, typ)[0])
                 elif any(v == "=" for _, v in t):
                     k = [v for _, v in t].index("=")
                     if k == 1:
@@ -489,11 +525,7 @@ class Function:
                             raise TitusError("only user-defined records can be updated")
                         i, ft = rt.field(target[2])
                         value = self.need(parse(t[k + 1 :]), ft)
-                        self.emit(
-                            f"set_obj({record}, {i}, {value});"
-                            if is_obj(ft)
-                            else f"{record}->items[{i}].i = {value};"
-                        )
+                        self.emit("set_obj" if is_obj(ft) else "set_int", record, i, value)
                 elif t[-1][1] == "sql":
                     self.value(node, t)
                 else:
@@ -506,16 +538,13 @@ class Function:
                     raise
                 raise TitusError(f"line {node['n']}: {ex}") from ex
 
-    def body(self):
-        decls = [(f"v_{n}", t) for n, t in self.vars.items() if n not in self.params] + self.temps
-        out = [
-            f"    Obj *{n} = NULL;" if is_obj(t) else f"    long long {n} = 0;" for n, t in decls
-        ]
-        clean = "\n".join("    " + x for x in self.cleanup())
-        return "\n".join(out + self.lines).replace("    CLEANUP", clean)
+    def slots(self):
+        return [(f"v_{name}", typ) for name, typ in self.vars.items()] + self.temps
 
 
 class Program:
+    compact = False
+
     def path(self, name):
         return name if name == ":memory:" else os.path.realpath(os.path.join(self.base, name))
 
@@ -584,13 +613,7 @@ class Program:
             for n in nodes
             if [v for _, v in n["t"][:2]] == ["allow", "database"] and len(n["t"]) == 3
         ]
-        self.defs, self.instances, self.protos, self.code, self.types = (
-            {},
-            {},
-            [],
-            [],
-            {},
-        )
+        self.defs, self.instances, self.functions, self.types = {}, {}, [], {}
         for n in nodes:
             if n["t"][0][1] == "type":
                 self.declare(n)
@@ -633,7 +656,7 @@ class Program:
         self.types[name] = RecordType(name, fields)
 
     def instance(self, name, types):
-        """One C function for each combination of parameter types."""
+        """One function for each combination of parameter types."""
         if name not in self.defs:
             raise TitusError(f"unknown function '{name}'")
         params, node = self.defs[name]
@@ -660,28 +683,18 @@ class Program:
             raise TitusError(f"line {node['n']}: '{name}' must end with 'return'")
         f.block(node["body"])
 
-        def ctype(t):
-            return "Obj *" if is_obj(t) else "long long "
-
-        head = f"static {ctype(f.result)}{symbol}({', '.join(ctype(t) + 'v_' + p for p, t in zip(params, types, strict=True)) or 'void'})"
-        enter = (
-            '    int caller_line=current_line;\n    if (++depth > 512) fail("too much recursion");\n'
-            + "".join(
-                f"    retain(v_{p});\n" for p, t in zip(params, types, strict=True) if is_obj(t)
-            )
-        )
-        self.protos.append(head + ";")
-        # every path ends in the final 'return'; the last line only silences the C compiler
-        self.code.append(f"{head} {{\n{enter}{f.body()}\n    abort();\n}}")
+        self.functions.append((symbol, f))
         return symbol, f.result
 
 
-def compile_source(source, base="."):
-    """Generate a self-contained C translation unit with optional library hooks."""
-    nodes = blocks(source)
+@parser_session()
+def lower(source, base=".", *, compact=False):
+    """Build the shared typed instruction stream without emitting any target code."""
+    nodes = expand(source, base)
     schema = sqlite3.connect(":memory:", isolation_level=None)
     try:
         program = Program(nodes, base, schema)
+        program.compact = compact
         main = Function(program, top=True)
         main.block(nodes)
         for name, (_, node) in program.defs.items():
@@ -689,38 +702,68 @@ def compile_source(source, base="."):
                 raise TitusError(
                     f"line {node['n']}: '{name}' is never called, so it cannot be checked yet"
                 )
-        files = ["runtime"] + [f for f in ("sql", "crypto", "keys") if f in program.features]
-        prelude = [GENERATED, "#define _POSIX_C_SOURCE 200809L"] + [
-            f"#define TITUS_USES_{f.upper()} 1" for f in files
-        ]
-        runtime = [(NATIVE / f"{f}.c").read_text(encoding="utf-8") for f in files]
-        start = ["int main(void) {"]
-        end = ["    " + line for line in main.cleanup()]
-        if "keys" in files:
-            start.append("    OSSL_PROVIDER *provider=key_provider();")
-            end.append("    OSSL_PROVIDER_unload(provider);")
-        if "sql" in files:
-            end.append("    db_close_all();")
-        end += [
-            '    if(live_objects) fail("internal reference leak");',
-            "    return 0;",
-            "}",
-            "",
-        ]
-        return "\n".join(
-            prelude + runtime + program.protos + program.code + start + [main.body()] + end
-        )
+        program.main = main
+        return program
     except RecursionError:
         raise TitusError("program too deeply nested") from None
     finally:
         schema.close()
 
 
+def compile_source(source, base="."):
+    """Generate the legacy self-contained C translation unit."""
+    from .c11 import render
+
+    return render(lower(source, base))
+
+
 def flags(name, default=""):
     return shlex.split(os.environ.get(name, default))
 
 
-def build(path, output=None):
+def link_libraries(sql_enabled, crypto_enabled):
+    libs = []
+    if sql_enabled:
+        soname = ctypes.util.find_library("sqlite3") if sys.platform == "linux" else None
+        libs += flags("SQLITE_LIB", f"-l:{soname}" if soname and "/" not in soname else "-lsqlite3")
+    if crypto_enabled:
+        libs += flags("CRYPTO_LIB", "-lcrypto")
+    return libs
+
+
+def native_libraries(features, provider):
+    if provider not in ("openssl", "rustcrypto"):
+        raise TitusError("unknown cryptographic provider")
+    libs = ["-lz"] if "pack" in features else []
+    if provider == "rustcrypto":
+        if "keys" in features or "once" in features:
+            raise TitusError("persistent keys and once require the default OpenSSL provider")
+        if "crypto" not in features:
+            raise TitusError("rustcrypto needs a program with cryptographic operations")
+        selected = os.environ.get("TITUS_RUSTCRYPTO_LIB")
+        if not selected or not Path(selected).is_absolute() or not Path(selected).is_file():
+            raise TitusError(
+                "set TITUS_RUSTCRYPTO_LIB to the absolute path of the trusted static library"
+            )
+        return (
+            libs
+            + (["-Wl,--gc-sections"] if sys.platform == "linux" else [])
+            + [selected, "-lm", "-lpthread", "-ldl"]
+        )
+    return libs + link_libraries("sql" in features, bool(features & {"crypto", "once"}))
+
+
+def compact_flags(enabled):
+    if not enabled:
+        return []
+    if sys.platform == "darwin":
+        return ["-ffunction-sections", "-fdata-sections", "-Wl,-dead_strip"]
+    if sys.platform == "linux":
+        return ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-Wl,-s"]
+    return []
+
+
+def build(path, output=None, *, provider="openssl", compact=False):
     """Keep existing outputs intact when the C toolchain fails."""
     src = Path(path).absolute()
     if src.suffix != ".titus":
@@ -737,13 +780,11 @@ def build(path, output=None):
         not translation.exists() or not target.is_file() or not os.access(target, os.X_OK)
     ):
         raise TitusError("output exists; choose a different target with -o")
-    code = compile_source(src.read_text(encoding="utf-8"), src.parent)
-    libs = []
-    if "#define TITUS_USES_SQL 1" in code:
-        soname = ctypes.util.find_library("sqlite3") if sys.platform == "linux" else None
-        libs += flags("SQLITE_LIB", f"-l:{soname}" if soname and "/" not in soname else "-lsqlite3")
-    if "#define TITUS_USES_CRYPTO 1" in code:
-        libs += flags("CRYPTO_LIB", "-lcrypto")
+    from .c11 import render
+
+    program = lower(src.read_text(encoding="utf-8"), src.parent, compact=compact)
+    libs = native_libraries(program.features, provider)
+    code = render(program, provider=provider)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         cfile = Path(tmp) / "main.c"
         binary = Path(tmp) / "main"
@@ -752,6 +793,7 @@ def build(path, output=None):
             "-std=c11",
             *flags("CPPFLAGS"),
             *flags("CFLAGS", "-O2"),
+            *compact_flags(compact),
             str(cfile),
             "-o",
             str(binary),
@@ -761,8 +803,12 @@ def build(path, output=None):
         result = subprocess.run(cmd, check=False, capture_output=True, text=True)
         if result.returncode:
             hint = (
-                " Check OpenSSL >= 3.5 headers and libcrypto."
+                " Check the optional provider and linker."
+                if provider == "rustcrypto"
+                else " Check OpenSSL >= 3.5 headers and libcrypto."
                 if "#define TITUS_USES_CRYPTO 1" in code
+                else " Check OpenSSL headers and libcrypto."
+                if "#define TITUS_USES_ONCE 1" in code
                 else ""
             )
             raise TitusError(f"C build failed.{hint}\n{result.stderr[-1800:]}")

@@ -1,0 +1,19 @@
+[package]
+name = "titus-port"
+version = "0.6.0-alpha.1"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[profile.release]
+overflow-checks = true
+
+[dependencies]
+ml-dsa = { version = "=0.1.3", features = ["zeroize"] }
+ml-kem = {version = "=0.3.8", features = ["getrandom", "zeroize"]}
+hkdf = "=0.13.0"
+sha2 = "=0.11.3"
+aes-gcm = { version = "=0.10.3", features = ["std","zeroize"] }
+zeroize = "=1.9.2"
+getrandom = { version = "=0.4.4", features = ["sys_rng"] }
+rusqlite = {version = "=0.44.0", features=["bundled","hooks"]}

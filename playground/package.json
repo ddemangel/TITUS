@@ -1,17 +1,20 @@
 {
   "name": "titus-playground",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.6.0-alpha.1",
   "license": "MIT",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs && node studio/build.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
+    "@noble/ciphers": "2.5.0",
     "@noble/post-quantum": "0.8.1",
     "esbuild": "0.28.2",
-    "sql.js": "1.17.0"
+    "pyodide": "314.0.8",
+    "sql.js": "1.17.0",
+    "@noble/hashes": "2.5.1"
   }
 }
