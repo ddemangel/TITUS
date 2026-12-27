@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DIGEST' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>TITUS Studio · Éditeur local</title><link rel="icon" href="data:,">
+<style>STYLESHEET</style></head>
+<body>
+<svg aria-hidden="true" style="display:none"><defs>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
+<symbol id="square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor" rx="1"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 15V3m-5 5 5-5 5 5"/></symbol>
+<symbol id="docs" viewBox="0 0 24 24"><path d="M3 4q4-2 9 1 5-3 9-1v15q-4-2-9 1-5-3-9-1zM12 5v15"/></symbol>
+<symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+</defs></svg>
+<header><div class="wrap bar">
+<div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#13243a"/><path d="M6 8H26L23 13H9Z M13 16H19V23L16 26L13 23Z" fill="#5cf0bd"/></svg>TITUS <em>Studio</em></div>
+<div class="toplinks"><span id="engine"><i></i><span id="state">Chargement local</span></span><button id="guide"><svg><use href="#docs"/></svg>Guide</button></div>
+</div></header>
+<main class="wrap">
+<div class="intro"><div><div class="eyebrow">PROGRAMME</div><div class="picker"><select id="sample" aria-label="Programme">
+<optgroup label="Cinq incidents à reproduire">
+<option value="stock">Commande en triple</option><option value="budget">Quota dépassé</option><option value="agent">Action d’un agent IA</option><option value="outbox">Colis sans envoi</option><option value="status">Suivi en retard</option>
+</optgroup><optgroup label="Premiers programmes"><option value="orders">Commande signée</option><option value="sign">Signature de document</option><option value="encrypt">Message chiffré</option><option value="shop">Recherche SQLite</option><option value="data">Conversion JSON et CSV</option><option value="math">Calcul et récursion</option><option value="lists">Listes et fonctions</option><option value="users">Types et champs</option><option value="blank">Nouveau programme</option></optgroup></select><svg><use href="#arrow"/></svg></div></div>
+<div class="runner"><kbd>⌘ / Ctrl ↵</kbd><button class="primary" id="run" disabled><svg><use id="icon" href="#play"/></svg><span id="verb">Exécuter</span></button></div></div>
+<section class="panes">
+<article class="editor">
+<div class="tools"><span id="name">orders.titus</span><div class="actions">
+<button id="reset" title="Rétablir cet exemple" aria-label="Rétablir"><svg><use href="#refresh"/></svg></button>
+<button id="import" title="Ouvrir un fichier .titus" aria-label="Ouvrir un fichier"><svg><use href="#up"/></svg></button><input id="file" type="file" accept=".titus" hidden>
+<button id="download" title="Enregistrer le fichier .titus"><svg><use href="#down"/></svg><span>Exporter</span></button></div></div>
+<div id="versions" hidden><span>Voir le code</span><button id="before" aria-pressed="false">Avant</button><button id="after" aria-pressed="true">Avec correction</button></div>
+<div id="codebox"><pre id="numbers" aria-hidden="true"></pre><pre id="paint" aria-hidden="true"></pre><textarea id="code" wrap="off" aria-label="Éditeur TITUS" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" maxlength="65536"></textarea></div>
+<div class="meta"><span id="position">Ligne 1, col. 1</span><span id="size"></span></div>
+</article>
+<aside>
+<section class="output"><div class="consolehead"><h2><span>›_</span> Sortie</h2><span id="timing"></span></div>
+<div id="badge" role="status">Initialisation</div>
+<div id="results"><div id="activeOutput"><div class="label" id="currentLabel" hidden></div><pre id="result" tabindex="0"></pre></div>
+<div id="otherOutput" hidden><div class="label" id="otherLabel"></div><pre id="reference" tabindex="0"></pre></div></div>
+<button id="jump" hidden>Aller à la ligne</button></section>
+<section class="explain"><div class="eyebrow">À ESSAYER</div><h3 id="title"></h3><p id="tip"></p><button id="change">Modifier la quantité</button></section>
+</aside>
+</section>
+<footer><span>TITUS IS THE ULTIMATE SIMPLICITY</span><span>0.6.0a1 &nbsp;·&nbsp; Expérimental &nbsp;·&nbsp; WebAssembly</span></footer>
+</main>
+<dialog id="help"><form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+<h2>Programmer en TITUS</h2>
+<p>Choisis un exemple, modifie le programme puis lance-le avec <b>Ctrl ou ⌘ + Entrée</b>. Chaque exécution crée ses propres clés et sa base SQLite en mémoire. Le bouton Arrêter interrompt le calcul.</p>
+<p>Les cinq premiers exemples exécutent deux programmes TITUS dans des bases séparées. Les boutons <b>Avant</b> et <b>Avec correction</b> permettent de modifier chaque version indépendamment. Les données de départ sont identiques tant que tu ne les modifies pas.</p>
+<p>Le bloc <code>once(db, domaine, identifiant)</code> associe un reçu aux écritures SQLite. Chaque instruction doit toucher exactement une ligne. La forme <code>résultat = once(...)</code> distingue une application, une répétition et un refus. Le bloc ne couvre aucun service distant.</p>
+<pre>function double(n)
+  return n * 2
+
+for each i in range(1, 4)
+  print double(i)</pre>
+<p>Deux espaces délimitent un bloc. <code>range(1, 4)</code> parcourt 1, 2 et 3. Les paramètres SQL s’écrivent <code>{nom}</code> sans guillemets. Une clé privée s’affiche comme <code>&lt;secret&gt;</code>.</p>
+<p>L’interpréteur Python de TITUS s’exécute ici dans WebAssembly avec SQLite et les bibliothèques Noble. Les entrées et sorties de fichiers, les clés persistantes, les modules locaux, l’API et le réseau nécessitent la version en ligne de commande. Le bouton Exporter enregistre le code. Les modifications restent en mémoire jusqu’à la fermeture de cette page.</p>
+<p>L’atelier accorde 12 s par exécution, 200 000 éléments par plage et 65 536 caractères pour le code et la sortie. Utilise des données fictives et des programmes de confiance.</p>
+<details><summary>Composants et licences</summary><p>Pyodide 314.0.8, MPL 2.0. Sources disponibles sur github.com/pyodide/pyodide au tag 314.0.8. CPython 3.14.2, licence PSF. Noble, licence MIT.</p><pre>CREDITS</pre></details>
+</dialog><noscript>Active JavaScript pour ouvrir TITUS Studio.</noscript>
+<script>SCRIPT_BODY</script></body></html>

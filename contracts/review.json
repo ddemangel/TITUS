@@ -1,0 +1,9 @@
+{
+  "version": "0.6.0a1",
+  "evidence": {
+    "full_self_hosting": null,
+    "supported_platforms": null,
+    "stable_specification": null,
+    "independent_security_audit": null
+  }
+}

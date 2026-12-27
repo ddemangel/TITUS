@@ -8,3 +8,17 @@ recursive-include assets *.webp
 include playground/app.js playground/style.css playground/template.html playground/build.mjs playground/package.json playground/package-lock.json
 global-exclude *.pem *.db *.py[cod] .DS_Store
 include Makefile
+recursive-include titus/apps *.titus *.csv *.json *.txt *.bin
+include titus/studio.html
+recursive-include playground/studio *.py *.mjs *.js *.html *.css *.txt *.titus
+recursive-include editors/vscode *.json *.md *.cjs LICENSE
+include tools/vscode_grammar.cjs
+include install.py
+include tools/run_wasi.mjs
+recursive-include bootstrap *.titus *.hpp
+recursive-include contracts *.txt *.json
+recursive-include titus/core *.titus
+include provider/Cargo.toml provider/Cargo.lock provider/src/lib.rs
+include titus/port/LICENSE titus/port/Cargo.toml titus/port/Cargo.lock titus/port/src/lib.rs
+include examples/README.md
+recursive-include examples/quickstart *.py *.rs *.txt

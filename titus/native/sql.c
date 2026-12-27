@@ -6,9 +6,15 @@ typedef struct sqlite3_stmt sqlite3_stmt;
 int sqlite3_open_v2(const char *, sqlite3 **, int, const char *);
 int sqlite3_exec(sqlite3 *, const char *, int (*)(void *, int, char **, char **), void *, char **);
 int sqlite3_close(sqlite3 *);
+int sqlite3_changes(sqlite3 *);
+int sqlite3_busy_timeout(sqlite3 *, int);
+int sqlite3_stricmp(const char *, const char *);
 int sqlite3_prepare_v2(sqlite3 *, const char *, int, sqlite3_stmt **, const char **);
 int sqlite3_step(sqlite3_stmt *);
 int sqlite3_finalize(sqlite3_stmt *);
+int sqlite3_reset(sqlite3_stmt *);
+int sqlite3_clear_bindings(sqlite3_stmt *);
+int sqlite3_strnicmp(const char *, const char *, int);
 int sqlite3_bind_int64(sqlite3_stmt *, int, long long);
 int sqlite3_bind_text(sqlite3_stmt *, int, const char *, int, void (*)(void *));
 int sqlite3_column_type(sqlite3_stmt *, int);
@@ -40,10 +46,12 @@ static struct {
     sqlite3 *con;
 } dbs[16];
 static int ndbs = 0;
+static bool once_internal = false;
 static int deny_attach(void *u, int action, const char *a, const char *b, const char *c,
                        const char *d) {
     (void)u;
-    (void)a;
+    if (!once_internal && a && !sqlite3_stricmp(a, "__titus_once_v1"))
+        return SQLITE_DENY;
     (void)b;
     (void)c;
     (void)d;
@@ -62,18 +70,70 @@ static long long db_open(const char *path) {
     if (sqlite3_exec(dbs[ndbs].con, "PRAGMA trusted_schema=OFF", NULL, NULL, NULL) != SQLITE_OK ||
         sqlite3_set_authorizer(dbs[ndbs].con, deny_attach, NULL) != SQLITE_OK)
         fail("cannot configure database");
+#ifdef TITUS_USES_ONCE
+    if (sqlite3_busy_timeout(dbs[ndbs].con, 5000) != SQLITE_OK)
+        fail("cannot set SQLite lock timeout");
+#endif
     dbs[ndbs].path = path;
     return ndbs++;
 }
+/* Both local backends pass immutable, program-lifetime SQL literals.
+ * Keep only application DML. Internal receipts use a different authorizer
+ * context and must never share a handle with the application. sqlite3_prepare_v2
+ * automatically re-prepares a statement if the schema changes. */
+enum { DML_CAPACITY = 32 };
+static struct {
+    long long db;
+    const char *sql;
+    sqlite3_stmt *stmt;
+    bool busy;
+} dml[DML_CAPACITY];
+static int dml_count = 0;
+
+static bool reusable_write(const char *sql) {
+    sql += strspn(sql, " \t\r\n");
+    return !sqlite3_strnicmp(sql, "INSERT", 6) || !sqlite3_strnicmp(sql, "UPDATE", 6) ||
+           !sqlite3_strnicmp(sql, "DELETE", 6);
+}
+
 static void db_close_all(void) {
+    while (dml_count)
+        sqlite3_finalize(dml[--dml_count].stmt);
     while (ndbs)
         sqlite3_close(dbs[--ndbs].con);
 }
 static sqlite3_stmt *sql_prepare(long long db, const char *query) {
+    bool cacheable = !once_internal && reusable_write(query);
+    if (cacheable) {
+        for (int i = 0; i < dml_count; ++i) {
+            if (dml[i].db == db && !dml[i].busy && !strcmp(dml[i].sql, query)) {
+                dml[i].busy = true;
+                return dml[i].stmt;
+            }
+        }
+    }
     sqlite3_stmt *s;
     if (sqlite3_prepare_v2(dbs[db].con, query, -1, &s, NULL) != SQLITE_OK)
         fail(sqlite3_errmsg(dbs[db].con));
+    if (cacheable && dml_count < DML_CAPACITY && sqlite3_column_count(s) == 0) {
+        dml[dml_count].db = db;
+        dml[dml_count].sql = query;
+        dml[dml_count].stmt = s;
+        dml[dml_count++].busy = true;
+    }
     return s;
+}
+static void sql_done(sqlite3_stmt *s) {
+    for (int i = 0; i < dml_count; ++i) {
+        if (dml[i].stmt == s) {
+            if (sqlite3_reset(s) != SQLITE_OK || sqlite3_clear_bindings(s) != SQLITE_OK)
+                fail("cannot reset SQLite statement");
+            dml[i].busy = false;
+            return;
+        }
+    }
+    if (sqlite3_finalize(s) != SQLITE_OK)
+        fail("cannot finish SQLite statement");
 }
 static void bind_int(sqlite3_stmt *s, int n, long long v) {
     if (sqlite3_bind_int64(s, n, v) != SQLITE_OK)

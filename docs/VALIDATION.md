@@ -1,60 +1,52 @@
-# TITUS 0.2.0 • Rapport de validation locale
+# Vérification locale de TITUS 0.6.0a1
 
-**26 décembre 2026** · Linux x86-64, Debian 13 · GCC 14.2.0 · OpenSSL système 3.5.10
+27 décembre 2026 · Alpha · Linux x86-64, Debian 13, GCC 14.2, OpenSSL 3.5.10, cryptography 50.0.0, Rust 1.101.0 et Chromium 158.
+
+Cette version reprend [0.5.0a1](VALIDATION_0.5.0a1.md). La référence historique du dépôt est [8b6ffe2](https://github.com/ddemangel/TITUS/commit/8b6ffe2a7565de72db1b5316031ff508e31a8697). Les dix exemples d’origine et les tests antérieurs sont conservés. Les contrôles portent sur ce corpus et sur les nouveaux cas décrits ici.
 
 ## Résultats
 
-Chaque ligne indique un passage distinct. Les mêmes 69 tests sont rejoués dans plusieurs configurations. Les chiffres ne s’additionnent pas pour obtenir un nombre de tests différents.
-
-| Contrôle | Résultat observé |
+| Contrôle | Observation |
 |---|---|
-| Python 3.12.16 avec cryptography 50.0.0 | 69 tests réussis, aucune omission |
-| Python 3.13.5 avec cryptography 51.0.1 | 69 tests réussis, aucune omission |
-| GCC avec AddressSanitizer et UndefinedBehaviorSanitizer | 69 tests réussis, détection des fuites désactivée localement |
-| Exemples en processus séparés | 10 interprétés et 9 compilés réussis |
-| Documentation | Les 12 blocs TITUS des deux manuels et du README ont été exécutés |
-| Démo en français et anglais | Chromium 158, formats 1440 × 940 et 375 × 812, trois scénarios et aucune requête HTTP observée depuis la page |
-| Exports de la démo | 5 téléchargements par format, relus, compilés et exécutés. Comparaison des résultats déterministes et des textes déchiffrés |
-| Paquets Python | Wheel et archive source validés avec Twine, installation en environnements vierges et commandes testées hors du dépôt |
-| Fichiers GitHub | Quatre workflows soumis à actionlint 1.7.12. Exécution hébergée à confirmer après publication du dépôt |
-| Style Python | Contrôle Ruff et vérification du formatage |
+| Suite Python | 189 tests existants et 11 nouveaux, soit 200 contrôles avec le fournisseur optionnel RustCrypto. Son test d’interopérabilité est ignoré si ce fournisseur est absent. |
+| Compilateur | Les deux passes en TITUS ont produit deux traductions C11 successives identiques. Dix autres programmes ont généré le même C11 avec le noyau hébergé et compilé. |
+| Programmes historiques | 10 programmes interprétés, 10 en bytecode, 9 en C11 et 9 en assembleur direct. Les sorties de `titus demo all` correspondent aux 13 démonstrations du contrat initial. |
+| Boutique | Une seule commande à 1 300 centimes après trois envois. Il reste 8 carnets. Un message modifié est refusé avec HTTP 403. Un changement signé sous le même identifiant reçoit HTTP 409. La quantité 11 dans l’exemple 4 laisse le stock de 10 intact. |
+| Convertisseur | 5 exemples × 6 directions. Les sources Python générées et les projets Cargo compilés en mode release rendent les mêmes sorties que TITUS. Les deux tests unitaires Rust contrôlent le cas de réservation et le traitement des messages. |
+| Interopérabilité | Signatures produites en Rust puis vérifiées en Python et réciproquement. Enveloppe produite en Rust puis déchiffrée avec PyCA. Les cinq exemples passent dans l’interpréteur et en bytecode. Les quatre premiers passent aussi en C11 et en direct. La lecture de fichier du cinquième requiert un moteur dynamique en TITUS. |
+| Reprise sur SQLite | Avec 24 processus et un seul identifiant, une application et 23 relances. Avec deux identifiants en concurrence, une application, 11 relances et 12 rejets. Après un arrêt brutal en cours d’écriture, le stock de départ et l’absence de reçu ont été vérifiés avant une nouvelle tentative réussie. |
+| Cache SQL | Contrôle des paramètres UTF-8 et d’une apostrophe, de deux connexions et d’un dépassement des 32 emplacements. Trois cycles de 1 000 insertions avec contrôle des requêtes ouvertes, des valeurs effacées et du retour de la mémoire comptabilisée par SQLite à sa valeur initiale. |
+| Navigateur | Boutique hors ligne en 1 340 et 375 pixels. Résultat identique au programme copié dans la CLI, relances, modification, réinitialisation et second produit. Les trois programmes d’ouverture du README ont donné les mêmes résultats dans Studio et la CLI. Les tests de la démo guidée et de Studio restent actifs. Aucun appel HTTP externe observé. |
 
-Le programme `demo.titus` utilise `try/catch`. Il est donc réservé à l’interpréteur. Les neuf autres exemples passent dans les deux moteurs.
+Les tests ASan et UBSan couvrent le C produit et le runtime compilé avec instrumentation. La détection générale des fuites a été désactivée car LeakSanitizer ne pouvait pas s’exécuter dans l’environnement de validation. Le contrôle des compteurs SQLite est spécifique à cette bibliothèque. L’assembleur généré, le pilote du noyau et la bibliothèque Rust précompilée restent hors de cette instrumentation.
 
-## Ce que les contrôles vérifient
+## Reproduire sur Linux
 
-- La signature valide passe. Le message modifié, une autre clé publique et une signature mal formée sont refusés.
-- Les deux moteurs savent relire les clés chiffrées créées par l’autre. Ils échangent des signatures et des enveloppes dans les deux sens, y compris pour un message multilingue.
-- Un mauvais destinataire, un contenu modifié, une famille de clés incorrecte, un mauvais secret de fichier ou un lien symbolique entraînent un échec. La sauvegarde refuse d’écraser un fichier existant.
-- Le programme SQL rejoue la recherche fournie. Une recherche normale retrouve Alice. La saisie ressemblant à une condition SQL ne renvoie aucune ligne. Les tests couvrent les apostrophes, les grands entiers, les paramètres incorrects, les colonnes inconnues et certaines différences de schéma.
-- Les parcours de listes, alias, enregistrements, récursion, débordements, permissions, erreurs et court-circuit logique ont des contrôles dédiés.
-- Le scénario `orders.titus` teste ensemble signature, chiffrement et SQLite. La vérification a lieu avant la lecture du contenu.
-
-## Point de départ et limites
-
-Le projet fourni comportait 7 tests d’interpréteur et 30 exécutions de tests du compilateur, dont des cas répétés par héritage. Lors de la première exécution, 11 résultats ont échoué car LeakSanitizer ne pouvait pas démarrer sous le mécanisme de traçage de l’environnement local. En laissant ASan et UBSan actifs et en désactivant la seule détection des fuites, les 30 exécutions initiales ont réussi. Les cas communs ont ensuite été regroupés dans la suite TITUS.
-
-La version native vérifie également à la sortie normale que son compteur d’objets TITUS est revenu à zéro. Ce compteur ne couvre pas toutes les allocations des bibliothèques. LeakSanitizer reste activé dans le workflow natif GitHub pour un contrôle sur un autre système.
-
-Les tests locaux ne valident pas macOS, Safari, un appareil physique, Windows, les versions Python supplémentaires de la matrice hébergée, un déploiement GitHub Pages ou la publication sur PyPI. Aucun audit de sécurité externe ou certificat de conformité n’est fourni. Le format d’enveloppe TITUS est expérimental.
-
-## Reproduire
-
-Après l’installation des bibliothèques de développement SQLite et OpenSSL 3.5+, depuis la racine du dépôt, utilisez les commandes suivantes.
+Utiliser Python 3.11+, les outils C et C++17, SQLite, OpenSSL 3.5+, zlib et une version récente de Rust avec Cargo. Les commandes suivantes partent du dépôt source et de son environnement installé.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev,browser]"
-make lint
-make test
-make native
-make sanitize
-python -m playwright install chromium
-make browser
-python tools/browser_canary.py --native
-make package
-python tools/check_package.py --native
+cargo build --release --locked --manifest-path provider/Cargo.toml --target-dir build/rustcrypto
+export TITUS_RUSTCRYPTO_LIB="$PWD/build/rustcrypto/release/libtitus_provider.a"
+python -W error::ResourceWarning -m unittest discover -s tests -v
+python tools/build_core.py -o titus-core
+TITUS_NATIVE_CORE="$PWD/titus-core" python -m unittest discover -s tests -v
+python tools/check_sql_cache.py
+python tools/canary.py --native --direct --bytecode
+python tools/once_canary.py --direct --bytecode
+python tools/contract.py
+cargo test --release --locked --manifest-path titus/port/Cargo.toml
+python tools/check_conversion.py
+titus demo shop
 ```
 
-`make browser` demande aussi Node.js 22+ et npm. `make sanitize` conserve le réglage de détection des fuites du système. La reproduction exacte du passage local limité s’obtient avec `ASAN_OPTIONS=detect_leaks=0 make sanitize`. Réservez ce réglage aux environnements où LeakSanitizer ne peut pas fonctionner.
+Pour le navigateur, installer les dépendances facultatives, puis tester les pages locales.
+
+```bash
+python -m pip install ".[browser]"
+python -m playwright install chromium
+python tools/browser_canary.py --native --page TITUS-Demo.html
+python tools/studio_canary.py
+python tools/shop_canary.py
+```
+
+La configuration CI prévoit une vérification du convertisseur sous Linux, macOS et Windows. Seul Linux x86-64 a été exécuté ici. Les petits écrans sont simulés dans Chromium. Aucune exécution publique de GitHub Actions et aucun audit indépendant ne sont attestés. Le noyau en TITUS utilise encore Python pour le pilotage, le typage, la préparation SQL et la génération directe. Voir la [feuille de route](ROADMAP_FR.md) et les [limites de la portabilité](PORTABILITE_FR.md).

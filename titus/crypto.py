@@ -10,12 +10,13 @@ from functools import wraps
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature, InvalidTag, UnsupportedAlgorithm
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import mldsa, mlkem
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .syntax import TitusError
+from .values import Secret
 
 LABEL = b"TITUS/1:ML-KEM-768+HKDF-SHA256+AES-256-GCM"
 PREFIX = "titus1."
@@ -26,16 +27,6 @@ TAG_BYTES = 16
 SIG_BYTES = 3309
 DSA = mldsa.MLDSA65PrivateKey
 KEM = mlkem.MLKEM768PrivateKey
-
-
-class Secret:
-    __slots__ = ("_value",)
-
-    def __init__(self, value):
-        self._value = value
-
-    def __repr__(self):
-        return "<secret>"
 
 
 def supported(fn):
@@ -167,6 +158,8 @@ def _password():
 
 @supported
 def save_key(path, private):
+    from cryptography.hazmat.primitives import serialization
+
     key = _private(private, (DSA, KEM))
     data = key.private_bytes(
         serialization.Encoding.PEM,
@@ -190,6 +183,8 @@ def save_key(path, private):
 
 @supported
 def load_key(path, cls):
+    from cryptography.hazmat.primitives import serialization
+
     password = _password()
     try:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:

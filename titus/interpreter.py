@@ -2,12 +2,20 @@
 
 import operator
 import sqlite3
-from decimal import Decimal
+from decimal import Decimal, getcontext
 from pathlib import Path
 
-from . import crypto, sql
-from .crypto import Secret
-from .syntax import TitusError, blocks, interpolate, parse
+from .packages import expand
+from .syntax import (
+    DATA_FUNCTIONS,
+    KEY_FUNCTIONS,
+    NET_FUNCTIONS,
+    PERMISSIONS,
+    TitusError,
+    interpolate,
+    parse,
+)
+from .values import Secret
 
 
 class Return(Exception):
@@ -34,6 +42,9 @@ OPS = {
 
 
 def show(v):
+    # Native integers have one zero. Keep the sign and scale of explicit decimals.
+    if isinstance(v, Decimal) and v.is_zero() and v.as_tuple().exponent == 0:
+        return "0"
     if isinstance(v, list):
         return "[" + ", ".join(show(x) for x in v) + "]"
     if isinstance(v, sqlite3.Connection):
@@ -77,11 +88,51 @@ def number(value):
     return value
 
 
+def range_total(start, end):
+    """Match Decimal accumulation, including custom contexts when rounding matters."""
+    lo, hi = whole(start), whole(end)
+    if lo >= hi:
+        return Decimal(0)
+    total = (hi - lo) * (lo + hi - 1) // 2
+    minimum = lo * (1 - lo) // 2 if lo < 0 < hi else 0
+    size = len(str(max(abs(total), abs(minimum), abs(lo), abs(hi - 1))))
+    ctx = getcontext()
+    if size <= ctx.prec and ctx.Emax >= size - 1 and not ctx.clamp:
+        return Decimal(total)
+    return sum(map(Decimal, range(lo, hi)), Decimal(0))
+
+
+def execute_query(con, statement, params):
+    """SQL result conversion is shared by the interpreter and compiled bytecode."""
+    if not isinstance(con, sqlite3.Connection):
+        raise TitusError("sql needs a database")
+    with con:
+        cur = con.execute(statement, params)
+        try:
+            cols = [c[0] for c in cur.description or []]
+            if len(cols) != len(set(cols)):
+                raise TitusError("SQL result needs unique column names")
+            rows = [
+                {
+                    k: Decimal(str(v)) if isinstance(v, (int, float)) else v
+                    for k, v in zip(cols, r, strict=True)
+                }
+                for r in cur
+            ]
+            if any(v is None for r in rows for v in r.values()):
+                raise TitusError("database value is missing")
+            return rows
+        finally:
+            cur.close()
+
+
 class Runtime:
     def __init__(self, base):
         self.types = {}
         self.base = Path(base).resolve()
-        self.allowed = {"database": set(), "read": set(), "key": set()}
+        self.allowed = {kind: set() for kind in PERMISSIONS}
+        self.network = None
+        self.extensions = {}
         self.connections = {}
         self.cache = {}
         self.globals = {
@@ -94,6 +145,39 @@ class Runtime:
             "database": self.database,
             "read_lines": self.read_lines,
             "secret": Secret,
+        }
+
+        self.range_fn = self.globals["range"]
+        self.sum_fn = self.globals["sum"]
+
+    def iter_range(self, fn, *args):
+        if fn is self.range_fn and len(args) == 2:
+            return map(Decimal, range(whole(args[0]), whole(args[1])))
+        if not callable(fn):
+            raise TitusError("this is not a function")
+        return fn(*args)
+
+    def iterate(self, node, toks, env):
+        if toks and toks[-1][1] == "sql":
+            return self.query(node, toks, env)
+        key = tuple(toks)
+        if key not in self.cache:
+            self.cache[key] = parse(toks)
+        tree = self.cache[key]
+        if tree[:2] == ("call", "range"):
+            fn = self.lookup("range", env)
+            return self.iter_range(fn, *(self.expression(v, env) for v in tree[2]))
+        return self.expression(tree, env)
+
+    def sum_of_range(self, total, series, *args):
+        if total is self.sum_fn and series is self.range_fn and len(args) == 2:
+            return range_total(*args)
+        return total(series(*args))
+
+    def crypto_functions(self):
+        from . import crypto
+
+        return {
             "signing_keys": crypto.signing_keys,
             "sign": crypto.sign,
             "verify": crypto.verify,
@@ -110,8 +194,19 @@ class Runtime:
     def resolve(self, kind, name):
         if not isinstance(name, str):
             raise TitusError("a path must be text")
+        if kind in ("network", "listen"):
+            from .network import address
+
+            return address(name, declaration=True, listen=kind == "listen")[0]
+        if kind == "write":
+            path = self.base / name
+            if path.is_symlink() or not path.name or path.name in (".", ".."):
+                raise TitusError("expected an explicit output file, no symlinks")
+            return path.parent.resolve() / path.name
         if kind == "key":
-            return crypto.key_path(self.base, name)
+            from .crypto import key_path
+
+            return key_path(self.base, name)
         if kind == "database" and name == ":memory:":
             return name
         return (self.base / name).resolve()
@@ -120,7 +215,7 @@ class Runtime:
         full = self.resolve(kind, name)
         for allowed in self.allowed[kind]:
             if full == allowed or (
-                kind != "key"
+                kind in ("database", "read")
                 and isinstance(full, Path)
                 and isinstance(allowed, Path)
                 and allowed.is_dir()
@@ -130,6 +225,8 @@ class Runtime:
         raise TitusError(f'permission denied: add  allow {kind} "{name}"')
 
     def database(self, name):
+        from . import sql
+
         path = self.path("database", name)
         if path not in self.connections:
             con = sqlite3.connect(path)
@@ -146,7 +243,32 @@ class Runtime:
             return env[name]
         if name in self.globals:
             return self.globals[name]
-        raise TitusError(f"unknown name '{name}'")
+        if name in KEY_FUNCTIONS:
+            if name not in self.extensions:
+                self.extensions.update(self.crypto_functions())
+            return self.extensions[name]
+        if name in DATA_FUNCTIONS or name in NET_FUNCTIONS:
+            if name not in self.extensions:
+                if name in DATA_FUNCTIONS:
+                    from .data import functions
+
+                    self.extensions.update(functions(self))
+                else:
+                    from .network import Network
+
+                    self.network = Network(self)
+                    self.extensions.update(self.network.functions())
+            return self.extensions[name]
+        from difflib import get_close_matches
+
+        match = get_close_matches(
+            name,
+            set(env) | self.globals.keys() | KEY_FUNCTIONS | DATA_FUNCTIONS | NET_FUNCTIONS,
+            1,
+            0.78,
+        )
+        hint = f", did you mean '{match[0]}'?" if match else ""
+        raise TitusError(f"unknown name '{name}'{hint}")
 
     def expression(self, e, env):
         def visit(x):
@@ -171,7 +293,12 @@ class Runtime:
                 raise TitusError(f"no field '{e[2]}'")
             return record[e[2]]
         if kind == "index":
-            value, index = visit(e[1]), whole(visit(e[2]))
+            value, index = visit(e[1]), visit(e[2])
+            if isinstance(value, dict) and isinstance(index, str):
+                if index not in value:
+                    raise TitusError("missing field")
+                return value[index]
+            index = whole(index)
             if not isinstance(value, (list, str)) or index < 0 or index >= len(value):
                 raise TitusError("index out of range")
             return value[index]
@@ -179,6 +306,15 @@ class Runtime:
             fn = self.lookup(e[1], env) if kind == "call" else visit(e[1])
             if not callable(fn):
                 raise TitusError("this is not a function")
+            if (
+                kind == "call"
+                and e[1] == "sum"
+                and len(e[2]) == 1
+                and e[2][0][:2] == ("call", "range")
+            ):
+                return self.sum_of_range(
+                    fn, self.lookup("range", env), *(visit(a) for a in e[2][0][2])
+                )
             return fn(*(visit(arg) for arg in e[2]))
         if kind == "un":
             value = visit(e[2])
@@ -200,30 +336,37 @@ class Runtime:
             self.cache[key] = parse(toks)
         return self.expression(self.cache[key], env)
 
+    def once(self, node, env):
+        from .sql import apply_once
+
+        con, scope, request = (self.expression(x, env) for x in node["once"])
+        if not isinstance(con, sqlite3.Connection):
+            raise TitusError("once expects a database")
+        plan = []
+        for child in node["body"]:
+            query = child["prepared"]
+            args = [db_value(self.expression(tree, env)) for tree in query.params]
+            plan.append((child["n"], query.text, args))
+        target = node["receipt"]
+        status = apply_once(con, scope, request, plan, capture=target is not None)
+        if target:
+            env[target] = status
+
     def query(self, node, toks, env):
+        from . import sql
+
         con = self.eval(toks[:-1], env)
         if not isinstance(con, sqlite3.Connection):
             raise TitusError("sql needs a database")
         q = sql.prepare("\n".join(node["sql"]))
         params = [db_value(self.expression(tree, env)) for tree in q.params]
-        with con:
-            cur = con.execute(q.text, params)
-            try:
-                cols = [c[0] for c in cur.description or []]
-                if len(cols) != len(set(cols)):
-                    raise TitusError("SQL result needs unique column names")
-                rows = [
-                    {
-                        k: Decimal(str(v)) if isinstance(v, (int, float)) else v
-                        for k, v in zip(cols, r, strict=True)
-                    }
-                    for r in cur
-                ]
-                if any(v is None for r in rows for v in r.values()):
-                    raise TitusError("database value is missing")
-                return rows
-            finally:
-                cur.close()
+        return execute_query(con, q.text, params)
+
+    def close(self):
+        if self.network:
+            self.network.close()
+        for con in self.connections.values():
+            con.close()
 
     def value(self, node, toks, env):
         return (
@@ -244,7 +387,9 @@ class Runtime:
                     skip_else = None
                     continue
                 skip_else = None
-                if w == "allow":
+                if "once" in node:
+                    self.once(node, env)
+                elif w == "allow":
                     kind = t[1][1]
                     self.allowed[kind].add(self.resolve(kind, t[2][1][1:-1]))
                 elif w == "type" and len(t) == 2:
@@ -259,7 +404,7 @@ class Runtime:
                 elif w == "for":
                     if len(t) < 5 or t[1][1] != "each" or t[3][1] != "in":
                         raise TitusError("use: for each x in list")
-                    for item in self.value(node, t[4:], env):
+                    for item in self.iterate(node, t[4:], env):
                         env[t[2][1]] = item
                         self.block(node["body"], env)
                 elif w == "return":
@@ -379,9 +524,8 @@ class Runtime:
 def run(source, base="."):
     runtime = Runtime(base)
     try:
-        runtime.block(blocks(source), runtime.globals)
+        runtime.block(expand(source, runtime.base), runtime.globals)
     except RecursionError:
         raise TitusError("too much recursion") from None
     finally:
-        for con in runtime.connections.values():
-            con.close()
+        runtime.close()

@@ -1,14 +1,20 @@
-# TITUS 0.2.0 • Guide utilisateur
+# TITUS 0.6.0a1 • Guide utilisateur
 
 **TITUS is the ultimate simplicity**
 
-En quelques minutes, vous allez exécuter un programme, rechercher un utilisateur avec SQLite et vérifier qu’un message signé a conservé son contenu. Vous pourrez ensuite compiler ces programmes et retrouver vos clés après la fermeture du processus.
+**Première commande en quelques secondes.** Ouvrez [TITUS-Boutique.html](../TITUS-Boutique.html) depuis l’archive extraite. Cliquez sur **Signer et commander** puis **Renvoyer deux fois**. La papeterie affiche une seule vente de 13 € et 8 carnets restants. Modifiez la quantité pour voir la signature refusée. Le programme effectivement exécuté se trouve sous la boutique.
 
-[Publier sur GitHub](PUBLICATION_FR.md) · [Détails cryptographiques](CRYPTO.md) · [Résultats de validation](VALIDATION.md) · [Manuel anglais](../MANUAL.md)
+**Après installation**, `titus demo shop` rejoue le cas avec un client et un serveur HTTP locaux et une base SQLite sur disque. Un espace ajouté à l’identifiant désigne une autre commande. Gardez donc le même identifiant lors d’une relance. Retrouvez les [cinq exemples avec leur code TITUS, Python et Rust](../examples/README.md) et le [guide du convertisseur dans les six sens](PORTABILITE_FR.md).
+
+[Cinq incidents à reproduire](CAS_REELS.md) · [Applications et nouveautés](ATELIER_FR.md) · [Détails cryptographiques](CRYPTO.md) · [Résultats de validation](VALIDATION.md) · [Manuel anglais](../MANUAL.md)
+
+**Quel cas choisir ?** [Sept situations concrètes](USAGES_FR.md) permettent d’essayer les relances, les files d’attente et les contrôles de schéma. Les [étapes 0.1 à 1.0](ROADMAP_FR.md) indiquent les commandes de vérification et les limites de chaque cible.
+
+**Traitement asynchrone.** Après installation, `titus demo stream` récupère les journaux de 24 stations sur la boucle locale, élimine un doublon et vérifie le contenu décompressé. Le [guide de compilation et de mesure](PERFORMANCE_FR.md) explique aussi comment recompiler le noyau en TITUS.
 
 ## 1. Premier essai sans installation
 
-Ouvrez `site/index.html` dans un navigateur récent depuis l’archive complète. Trois expériences sont disponibles en français et en anglais.
+Ouvrez `titus/studio.html` dans un navigateur récent pour écrire et exécuter votre programme. Pour retrouver les trois expériences guidées historiques en français et en anglais, ouvrez `TITUS-Demo.html`.
 
 1. Dans **Signature**, comparez deux montants. Observez `True`, puis `False`. Rendez les textes identiques. Les deux vérifications deviennent positives.
 2. Dans **Chiffrement**, saisissez une courte note fictive. Exécutez deux fois. L’extrait chiffré change, le texte déchiffré reste identique.
@@ -55,7 +61,7 @@ La signature est créée sur les octets exacts du premier message. Remplacez un 
 | Choisir le nom de sortie | `titusc examples/math.titus -o calcul` |
 | Exécuter ce binaire | `./calcul` |
 | Tester les exemples interprétés | `python tools/canary.py` |
-| Tester les deux moteurs | `python tools/canary.py --native` |
+| Comparer les trois modes | `python tools/canary.py --native --direct` |
 
 ## 3. Écrire son premier programme
 
@@ -132,6 +138,29 @@ Remplacez `":memory:"` aux deux endroits par un nom comme `"clients.db"` et util
 
 **Portée du contrôle.** La liaison des valeurs réduit le risque d’injection SQL à cet endroit. La logique de la requête et les droits des utilisateurs restent à définir dans l’application. Un programme qui demande de supprimer une table autorisée peut la supprimer.
 
+### Avant une migration
+
+Une livraison prévue à Nice finit à Paris alors que la requête est paramétrée. Le programme utilise `INSERT INTO orders VALUES (...)`. Deux colonnes texte ont changé de place dans la base. SQLite accepte les deux valeurs et suit l’ordre physique des colonnes. La commande `titus demo schema` montre l’erreur puis une correction sur deux copies jetables.
+
+Pour examiner le code, utiliser un nouveau dossier puis exécuter les deux contrôles séparément.
+
+```bash
+titus new schema essai-schema
+titus essai-schema/setup.titus
+titus check essai-schema/before.titus --against essai-schema/orders.db
+titus check essai-schema/main.titus --against essai-schema/orders.db
+```
+
+Le premier contrôle signale le décalage entre `delivery` et `billing` à la deuxième colonne. Le second passe avec la déclaration à jour. Le programme corrigé écrit `INSERT INTO orders (id, delivery, billing) VALUES (...)` pour préciser la destination de chaque champ. Le paramétrage lie les valeurs. La liste des colonnes indique où les placer.
+
+L’option repose sur SQLite 3.37 ou supérieur dans Python et exige une seule cible de base de données littérale. Elle compare les tables ordinaires déclarées aux métadonnées d’une sauvegarde SQLite **fermée, autonome, fiable et immobile**. Elle ne modifie pas les données. Ne jamais retirer les fichiers associés à une base active pour forcer le contrôle. Créer une sauvegarde cohérente au préalable.
+
+La comparaison est stricte sur les colonnes, leurs types déclarés, leur ordre, les paramètres de clé primaire, la nullabilité, les valeurs par défaut et certains indicateurs SQLite. Une différence d’ordre peut être sans conséquence dans un programme qui nomme déjà ses colonnes. Les index, les relations, les contraintes métier et les déclencheurs restent à vérifier séparément. Consulter le [périmètre exact](../MANUAL.md#checking-a-snapshot).
+
+### Relancer une commande sans la traiter deux fois
+
+Les requêtes `db sql` habituelles continuent à fonctionner sans définir de budget. Avec le bloc facultatif `once`, une application peut grouper des écritures SQLite et identifier chaque demande par une clé stable. La commande `titus demo stock` reproduit trois livraisons d’une seule commande. Le programme `titus demo budget` applique la même idée à des crédits fictifs, sans dépendance à une IA. Voir les [cinq exemples détaillés](CAS_REELS.md).
+
 ## 5. Signer et vérifier avec ML-DSA-65
 
 ```titus
@@ -195,7 +224,7 @@ Les fichiers sont créés avec des droits au plus égaux à `0600`. La lecture r
 
 ## 8. Compiler sur macOS ou Linux
 
-Le compilateur produit un fichier C puis un exécutable. Les chemins des bases et des clés sont résolus depuis le dossier de la source au moment de la compilation. Après un déplacement, recompilez sur la machine cible. Le binaire dépend des bibliothèques liées sur cette machine.
+Par défaut, le compilateur produit un fichier C puis un exécutable. Pour utiliser le nouveau générateur x86-64 ou ARM64, essayez `titusc examples/math.titus --backend direct -o calcul`, puis `./calcul`. Le [guide du compilateur](COMPILATEUR_FR.md) décrit le code généré et les essais disponibles. Les chemins des bases et des clés sont résolus depuis le dossier de la source au moment de la compilation. Après un déplacement, recompilez sur la machine cible. Le binaire dépend des bibliothèques liées sur cette machine.
 
 Sur Mac, installez les outils de développement d’Apple si `cc --version` échoue. Avec Homebrew, indiquez explicitement le chemin d’OpenSSL pour éviter une autre bibliothèque système.
 

@@ -1,0 +1,96 @@
+
+── ORDERS ──
+REFUS | 42 | 20 carnets
+1
+42 | 2 carnets
+
+── VAULT ──
+Vault • sample.titusbox
+Vault • recovered.bin
+Restitution vérifiée octet par octet
+
+── SIGN ──
+Sign • document.sig
+Sign • signature valide
+Modification détectée
+
+── DATABASE ──
+Database • import
+3
+1 | Carnet, A5 × 2
+2 | O'Neil × 4
+3 | 東京 × 1
+
+── API ──
+API • POST + 2 GET
+created
+ready
+[{"id":42,"name":"Carnet"}]
+
+── AUDIT ──
+{"file":"report.csv","rows":3,"sha256":"481de334029937d34dacfffaaf07d17ea333f7abf9baa86d204bbed6a6a221de"}
+Audit • 3 mesures vérifiées
+Modification détectée
+
+── STOCK ──
+Avant
+Stock initial = 10
+Unités réservées = 6
+Stock restant = 4
+Avec la correction
+Stock initial = 10
+Unités réservées = 2
+Stock restant = 8
+
+── BUDGET ──
+Avant
+Tâches réservées = 3
+Coût des tâches = 210
+Crédits restants = 30
+Avec la correction
+Réservation refusée pour B
+Relance ignorée pour A
+Tâches réservées = 1
+Coût des tâches = 70
+Crédits restants = 30
+
+── AGENT ──
+Avant
+Actions en attente = 3
+job-31 | publish | staging | v12
+job-31 | publish | production | v12
+job-31 | publish | staging | v12
+Avec la correction
+Destination modifiée refusée
+Actions en attente = 1
+job-31 | publish | staging | v12
+
+── OUTBOX ──
+Avant
+Colis sans envoi = 1
+Colis après reprise = 3
+Envois planifiés = 2
+Avec la correction
+Envoi annulé
+Colis sans envoi = 0
+Colis après reprise = 1
+Envois planifiés = 1
+
+── STATUS ──
+Avant
+Révisions reçues = 3, 3, 2
+Révision retenue = 2
+État final = En transit
+Avec la correction
+Révisions reçues = 3, 3, 2
+Révision retenue = 3
+État final = Livré
+
+── SCHEMA ──
+Avant • TITUS • before.titus • line 3: schema mismatch in "orders": column 2: expected "delivery", found "billing"
+En ignorant le diagnostic sur une copie de test
+Livraison = Paris
+Facturation = Nice
+Après • colonnes nommées et schéma vérifié
+Livraison = Nice
+Facturation = Paris

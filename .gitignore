@@ -19,3 +19,10 @@ node_modules/
 site/
 examples/*
 !examples/*.titus
+
+/provider/target/
+!examples/quickstart/
+!examples/quickstart/**
+!examples/README.md
+
+/titus/port/target/

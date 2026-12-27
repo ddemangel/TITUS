@@ -27,7 +27,8 @@ CASES = {
 }
 
 
-def check(mode):
+def check(mode, reference=None):
+    results = {}
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, "TITUS_KEY_PASSWORD": secrets.token_hex(32)}
 
@@ -40,12 +41,18 @@ def check(mode):
             return result.stdout.strip()
 
         for name, expected in CASES.items():
-            if mode == "native" and name == "demo":
+            if mode in ("native", "direct") and name == "demo":
                 continue
             f = Path(tmp) / f"{name}.titus"
             f.write_bytes((ROOT / "examples" / f.name).read_bytes())
             cmd = [sys.executable, "-m", "titus"]
-            if mode == "native":
+            if mode == "direct":
+                call(*cmd, "build", f, "--backend", "direct")
+                output = call(f.with_suffix(".direct"))
+            elif mode == "bytecode":
+                call(*cmd, "build", f, "--backend", "bytecode")
+                output = call(sys.executable, "-I", f.with_suffix(".pyz"))
+            elif mode == "native":
                 call(*cmd, "build", f)
                 output = call(f.with_suffix(""))
             else:
@@ -55,7 +62,11 @@ def check(mode):
                 or env["TITUS_KEY_PASSWORD"] in output
             ):
                 raise SystemExit(f"unexpected output: {mode}/{f.name}")
+            if reference is not None and output != reference[name]:
+                raise SystemExit(f"{mode}/{f.name} differs from interpreter output")
+            results[name] = output
             print(f"PASS {mode:11s} {f.name}")
+    return results
 
 
 if __name__ == "__main__":
@@ -63,7 +74,15 @@ if __name__ == "__main__":
     parser.add_argument(
         "--native", action="store_true", help="also compile and run the native subset"
     )
-    check_native = parser.parse_args().native
-    check("interpreter")
-    if check_native:
-        check("native")
+    parser.add_argument(
+        "--direct", action="store_true", help="also compile and run direct assembly"
+    )
+    parser.add_argument("--bytecode", action="store_true", help="also run isolated CPython apps")
+    options = parser.parse_args()
+    expected = check("interpreter")
+    if options.native:
+        check("native", expected)
+    if options.direct:
+        check("direct", expected)
+    if options.bytecode:
+        check("bytecode", expected)

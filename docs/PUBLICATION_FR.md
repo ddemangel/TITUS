@@ -15,9 +15,13 @@ python -m pip install -e ".[dev]"
 python tools/canary.py
 ```
 
-Pour une vérification native complète, installez les prérequis du [guide](GUIDE_FR.md) et exécutez `python tools/canary.py --native` puis `make test`. La page fournie dans `site/index.html` fonctionne dès la décompression. Son contenu est régénéré sur GitHub depuis `playground/`.
+Pour une vérification native complète, installez les prérequis du [guide](GUIDE_FR.md) et exécutez `python tools/canary.py --native` puis `make test`. Le fichier `titus/studio.html` est inclus dans les sources et dans la distribution Python. La page guidée historique est disponible dans `TITUS-Demo.html`. Pour modifier Studio ou l’interpréteur embarqué, reconstruire avec `make demo` puis conserver le fichier `titus/studio.html` dans le dépôt. Le dossier `site/` est généré pour GitHub Pages.
 
-## 2. Créer le dépôt GitHub
+## 2. Mettre à jour un dépôt existant
+
+Conserver le dépôt et son historique. Sur une branche de travail, comparer la préversion au commit de référence `8b6ffe2`. Vérifier les modifications, les tests et la compilation avant de les réunir avec la branche principale. Le numéro de version prévu est `0.6.0a1`. Les dossiers de compilation, les clés, les bases et les environnements locaux ne font pas partie des sources.
+
+### Création initiale pour un projet indépendant
 
 1. Connectez-vous à GitHub et choisissez **New repository**.
 2. Choisissez un dépôt vide, par exemple `TITUS`. Sélectionnez vous-même sa visibilité. Le README, la licence MIT et le fichier `.gitignore` sont déjà inclus.
@@ -34,7 +38,7 @@ git ls-files .github action.yml pyproject.toml
 Vérifiez la liste avant le premier envoi. Le dossier `.github` et ses quatre workflows doivent apparaître. Les fichiers `.pem`, `.env`, les bases locales, `.venv/`, `node_modules/`, `dist/` et `site/` sont exclus par `.gitignore`. Le dernier dossier contient la démo générée, disponible après reconstruction. Si vous avez ajouté des fichiers personnels, relisez-les avant de valider.
 
 ```bash
-git commit -m "Release TITUS 0.2.0"
+git commit -m "Release TITUS 0.6.0a1"
 git remote add origin https://github.com/VOTRE_COMPTE/TITUS.git
 git push -u origin main
 ```
@@ -45,7 +49,7 @@ Ouvrez **Actions → TITUS CI**. La validation teste plusieurs versions de Pytho
 
 **Description anglaise**
 
-> A readable programming language with parameterized SQLite queries, ML-DSA signatures and ML-KEM encryption. Run it in Python or compile it to native code.
+> A programming language for retryable local transactions, checked SQLite queries and signed messages. Run scripts or compile native applications.
 
 **Sujets**
 
@@ -60,11 +64,11 @@ Le logo d’origine est dans `assets/titus.webp`. Après le déploiement, ajoute
 3. Attendez la validation du navigateur puis le déploiement. Copiez l’URL renvoyée par GitHub Pages. Pour un dépôt projet classique, elle suit généralement la forme `https://VOTRE_COMPTE.github.io/TITUS/`.
 4. Si vous souhaitez les mises à jour automatiques, créez la variable de dépôt `TITUS_PAGES` avec la valeur `true` dans **Settings → Secrets and variables → Actions → Variables**. Les modifications de la démo et de ses ressources sur `main` relanceront alors le déploiement.
 
-Pour reconstruire la page sur votre machine avec Node.js 22 ou plus récent, lancez `make demo`. L’application générée embarque ses dépendances et les mentions de licence. Seul le contenu de `site/` est déployé. Aucun serveur Python, jeton ou clé privée n’est nécessaire.
+Pour reconstruire la page sur votre machine avec Node.js 22 ou plus récent, lancez `make demo`. L’application générée embarque ses dépendances et les mentions de licence. Le contenu de `site/` comprend la démo guidée en page d’accueil et Studio à l’adresse relative `studio.html`. Aucun serveur Python, jeton ou clé privée n’est nécessaire.
 
 ## 4. Préparer une version GitHub
 
-Le numéro de la distribution Python se trouve dans `titus/_version.py`. Après validation, créez une version dans **Releases → Draft a new release** avec le tag `v0.2.0` sur le commit testé. Pour proposer les paquets en téléchargement sur GitHub, récupérez l’artefact `titus-python` du workflow ou créez-le avec `make package`, puis joignez les deux fichiers de `dist/` à la release.
+Le numéro de la distribution Python se trouve dans `titus/_version.py`. Après validation, créez une version dans **Releases → Draft a new release** avec le tag `v0.6.0a1` sur le commit testé et cochez la case de préversion. Le workflow PyPI exclut les préversions. Pour proposer les paquets en téléchargement sur GitHub, récupérez l’artefact `titus-python` du workflow ou créez-le avec `make package`, puis joignez les deux fichiers de `dist/` à la release.
 
 À chaque nouvelle version, harmonisez le numéro Python, la documentation et les métadonnées de la démo. Mettez à jour le journal des modifications. Une version déjà distribuée doit garder le même contenu.
 
