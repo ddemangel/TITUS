@@ -1,4 +1,4 @@
-from titus.portable import Access, field, once, sign, signing_keys, sql, statement, verify
+from titus.portable import Access, ensure, field, once, sign, signing_keys, sql, statement, verify
 
 access = Access(__file__)
 access.allow("database", ":memory:")
@@ -21,6 +21,11 @@ for attempt in range(1, 4):
         print(result)
 items = sql(db, "SELECT units FROM stock WHERE sku = 'A5'", [])
 sales = sql(db, "SELECT total FROM orders", [])
+ensure((len(items) == 1), "Missing product")
+if ((quantity > 0) and (quantity <= 10)):
+    ensure((len(sales) == 1), "Expected exactly one order after all retries")
+else:
+    ensure((len(sales) == 0), "Invalid quantity must not create an order")
 print(field(items[0], "units"))
 print(len(sales))
 if (len(sales) > 0):

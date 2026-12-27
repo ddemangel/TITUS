@@ -19,7 +19,7 @@ Module._load=original;
 const context={subscriptions:[]};
 extension.activate(context);
 (async()=>{
- assert.equal(context.subscriptions.length,3);
+ assert.equal(context.subscriptions.length,4);
  for(const cmd of ["run","check","build"]) {
    await commands["titus."+cmd]();
    const proc=tasks.at(-1).proc;
@@ -29,10 +29,18 @@ extension.activate(context);
      assert(out.includes(cmd==="run"?"2 carnets":"passed"));
    }
  }
+ doc.uri.fsPath=path.resolve(__dirname,"../../examples/quickstart/04_orders_with_signature.titus");
+ await commands["titus.verify"]();
+ const verify = tasks.at(-1).proc;
+ assert.deepEqual(verify.args, ["verify",doc.uri.fsPath,"--engines","bytecode","python","roundtrip"]);
+ if(process.env.TEST_TITUS) {
+   const result=require("node:child_process").execFileSync(verify.exe,verify.args,verify.opts);
+   assert(result.toString().includes("PASS 4 executions agree"));
+ }
  vscode.workspace.isTrusted=false;
- await commands["titus.run"]();assert.equal(errors.length,1);assert.equal(tasks.length,3);
+ await commands["titus.run"]();assert.equal(errors.length,1);assert.equal(tasks.length,4);
  vscode.workspace.isTrusted=true;doc.isDirty=true;doc.save=async()=>false;
- await commands["titus.run"]();assert.equal(tasks.length,3);
+ await commands["titus.run"]();assert.equal(tasks.length,4);
  for(const file of ["syntax.json","language.json","snippets.json","package.json"])JSON.parse(fs.readFileSync(path.join(__dirname,file)));
- console.log("PASS VS Code host double • three commands, trusted workspace, save cancellation, JSON assets");
+ console.log("PASS VS Code host double • four commands, trusted workspace, save cancellation, JSON assets");
 })().catch(err=>{console.error(err);process.exitCode=1;});

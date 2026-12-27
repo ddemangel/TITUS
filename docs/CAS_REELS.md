@@ -1,6 +1,6 @@
 # Une commande reçue trois fois doit-elle vider le stock ?
 
-TITUS 0.6.0a1 · Atelier pratique · 27 décembre 2026
+TITUS 0.7.0 · Atelier pratique · 27 décembre 2026
 
 Ouvrir [Studio](../titus/studio.html) dans un navigateur. Les cinq premiers choix lancent deux programmes TITUS sur des bases neuves. Les boutons **Avant** et **Avec correction** affichent leurs sources. Les deux sorties sont calculées à chaque exécution. Les modifications restent indépendantes, donc changer les mêmes données dans les deux onglets pour conserver un essai comparable. Aucun service réel ne reçoit de requête.
 

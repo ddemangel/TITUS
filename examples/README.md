@@ -4,6 +4,16 @@
 
 Le navigateur rejoue la séquence choisie en mémoire. Chaque essai utilise une base et une clé éphémères. La démonstration HTTP décrite plus bas utilise une base sur disque. Ces deux exercices utilisent des données fictives et ne traitent aucun paiement.
 
+## Vérifier une commande sans installer de compilateur
+
+Avec l’installation Python, cette commande compare la sortie de l’exemple 4 avec un reçu connu sur quatre parcours.
+
+```bash
+titus verify examples/quickstart/04_orders_with_signature.titus --expect examples/quickstart/04_orders_with_signature.txt --engines bytecode python roundtrip
+```
+
+L’exemple contrôle aussi le nombre de ventes avec `ensure`. [Refaire le test avec les deux moteurs natifs et Rust](../docs/PORTABILITE_FR.md#vérifier-une-vente).
+
 ## Choisir un exemple
 
 Depuis la racine du projet, utilisez `python3 install.py` puis `source .venv/bin/activate` sur Mac ou Linux. Le premier lancement peut télécharger des dépendances. Dans la distribution Linux autonome, remplacez `titus` par `./titus`.

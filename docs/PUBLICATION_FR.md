@@ -19,7 +19,7 @@ Pour une vérification native complète, installez les prérequis du [guide](GUI
 
 ## 2. Mettre à jour un dépôt existant
 
-Conserver le dépôt et son historique. Sur une branche de travail, comparer la préversion au commit de référence `8b6ffe2`. Vérifier les modifications, les tests et la compilation avant de les réunir avec la branche principale. Le numéro de version prévu est `0.6.0a1`. Les dossiers de compilation, les clés, les bases et les environnements locaux ne font pas partie des sources.
+Conserver le dépôt et son historique. Sur une branche de travail, comparer la version candidate au commit de référence `19e2c77`. Vérifier les modifications, les tests et la compilation avant de les réunir avec la branche principale. Le numéro de version prévu est `0.7.0`. Les dossiers de compilation, les clés, les bases et les environnements locaux ne font pas partie des sources.
 
 ### Création initiale pour un projet indépendant
 
@@ -35,10 +35,10 @@ git diff --cached --stat
 git ls-files .github action.yml pyproject.toml
 ```
 
-Vérifiez la liste avant le premier envoi. Le dossier `.github` et ses quatre workflows doivent apparaître. Les fichiers `.pem`, `.env`, les bases locales, `.venv/`, `node_modules/`, `dist/` et `site/` sont exclus par `.gitignore`. Le dernier dossier contient la démo générée, disponible après reconstruction. Si vous avez ajouté des fichiers personnels, relisez-les avant de valider.
+Vérifiez la liste avant le premier envoi. Le dossier `.github` et ses cinq workflows doivent apparaître. Les fichiers `.pem`, `.env`, les bases locales, `.venv/`, `node_modules/`, `dist/` et `site/` sont exclus par `.gitignore`. Le dernier dossier contient la démo générée, disponible après reconstruction. Si vous avez ajouté des fichiers personnels, relisez-les avant de valider.
 
 ```bash
-git commit -m "Release TITUS 0.6.0a1"
+git commit -m "Release TITUS 0.7.0"
 git remote add origin https://github.com/VOTRE_COMPTE/TITUS.git
 git push -u origin main
 ```
@@ -68,7 +68,9 @@ Pour reconstruire la page sur votre machine avec Node.js 22 ou plus récent, lan
 
 ## 4. Préparer une version GitHub
 
-Le numéro de la distribution Python se trouve dans `titus/_version.py`. Après validation, créez une version dans **Releases → Draft a new release** avec le tag `v0.6.0a1` sur le commit testé et cochez la case de préversion. Le workflow PyPI exclut les préversions. Pour proposer les paquets en téléchargement sur GitHub, récupérez l’artefact `titus-python` du workflow ou créez-le avec `make package`, puis joignez les deux fichiers de `dist/` à la release.
+Le numéro de la distribution Python se trouve dans `titus/_version.py`. Dans `ddemangel/TITUS`, [main.yml](../.github/workflows/main.yml) lance les contrôles habituels sur chaque mise à jour de `main`. Seule la fusion dont le titre commence par `Release TITUS 0.7.0 (` déclenche cette publication après réussite des tests. Le travail de publication vérifie la version des paquets et la tête de branche, puis crée `v0.7.0` sur le commit testé. Une étiquette existante reste inchangée.
+
+La publication comporte la wheel, la distribution source, la boutique, Studio et leurs empreintes SHA-256. Le dernier contrôle vérifie la cible du tag, les cinq fichiers et le statut **Latest**. Le langage garde son statut expérimental. La publication sur GitHub est distincte de PyPI, des Pages et des places de marché. Les événements générés par le jeton interne de GitHub Actions ne relancent pas le workflow de publication PyPI. Pour les règles précises, voir [GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) et [GitHub Releases](https://docs.github.com/en/rest/releases/releases).
 
 À chaque nouvelle version, harmonisez le numéro Python, la documentation et les métadonnées de la démo. Mettez à jour le journal des modifications. Une version déjà distribuée doit garder le même contenu.
 

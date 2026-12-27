@@ -24,6 +24,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let items = sql(&db, "SELECT units FROM stock WHERE sku = 'A5'", &[])?;
     let sales = sql(&db, "SELECT total FROM orders", &[])?;
+    ensure(count(&items) == 1i64, "Missing product")?;
+    if (quantity > 0i64) && (quantity <= 10i64) {
+        ensure(count(&sales) == 1i64, "Expected exactly one order after all retries")?;
+    } else {
+        ensure(count(&sales) == 0i64, "Invalid quantity must not create an order")?;
+    }
     println!("{}", field(&items[0], "units")?);
     println!("{}", count(&sales));
     if count(&sales) > 0i64 {

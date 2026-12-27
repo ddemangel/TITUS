@@ -1,10 +1,26 @@
-# Le compilateur de TITUS 0.6.0a1
+# Le compilateur de TITUS 0.7.0
 
 Le même fichier `.titus` peut s’exécuter avec l’interpréteur ou devenir un programme natif. Le compilateur propose deux chemins natifs et un format pour CPython. La commande classique produit du C11. L’option expérimentale `--backend direct` traduit le programme en instructions x86-64 ou ARM64.
 
+## Ce que la version 0.7 exécute en TITUS
+
+L’analyse des expressions natives et la génération du code applicatif C11 sont écrites en [TITUS](../titus/core). Les deux passes se recompilent avec `python tools/build_core.py`. Le contrôle des types, la préparation SQL, la génération d’assembleur et le pilotage des outils restent en Python. L’exécutable natif utilise un runtime écrit en C. Le [convertisseur](../titus/convert.py) et l’[interpréteur](../titus/interpreter.py) sont écrits en Python. Les projets exportés utilisent selon les besoins une bibliothèque Python ou Rust. L’autohébergement est donc partiel.
+
+`titus check` contrôle les types et le SQL sans générer le C. L’interpréteur prépare la syntaxe de chaque bloc SQL une seule fois pendant l’exécution du programme. Chaque passage fournit de nouvelles valeurs.
+
+Pour accélérer les recompilations locales, activez `--incremental` avec le backend direct.
+
+```bash
+titusc examples/math.titus --backend direct --incremental -o calcul-1
+titusc examples/math.titus --backend direct --incremental -o calcul-2
+./calcul-2
+```
+
+Le second appel doit indiquer `Reused direct runtime` si les dépendances restent identiques. Vous pouvez modifier le programme entre les deux appels. Chaque compilation contrôle les types, produit le nouvel assembleur et refait l’édition des liens. Seul l’objet du runtime fixe est conservé dans `~/.cache/titus-direct-v1`. Les sources C prétraitées, les en-têtes, la cible, les options et le compilateur participent à la clé du cache. Les exécutables déjà présents restent protégés.
+
 ## Modifications de la version 0.6
 
-Le générateur C11 écrit en TITUS et le moteur direct utilisent le même cache de 32 écritures préparées au plus par processus. La clé associe connexion et texte SQL. Les paramètres sont effacés entre deux exécutions. Une requête supplémentaire reste exécutable au-delà de cette limite. Les lectures, les instructions produisant des colonnes et les opérations internes sur les reçus restent hors cache. `python tools/check_sql_cache.py` contrôle le cycle de vie des requêtes. Recompilez un éventuel noyau natif de la version précédente avec `python tools/build_core.py -o titus-core-06`.
+Le générateur C11 écrit en TITUS et le moteur direct utilisent le même cache de 32 écritures préparées au plus par processus. La clé associe connexion et texte SQL. Les paramètres sont effacés entre deux exécutions. Une requête supplémentaire reste exécutable au-delà de cette limite. Les lectures, les instructions produisant des colonnes et les opérations internes sur les reçus restent hors cache. `python tools/check_sql_cache.py` contrôle le cycle de vie des requêtes. Recompilez un éventuel noyau natif de la version précédente avec `python tools/build_core.py -o titus-core-07`.
 
 Le [convertisseur](PORTABILITE_FR.md) est une commande distincte qui produit du code source. Le compilateur natif produit toujours du C11 ou de l’assembleur. Le pilote, le typage et la préparation SQL reposent encore sur Python.
 

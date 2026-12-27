@@ -19,7 +19,7 @@ def main():
     binary = target / ("Scripts" if os.name == "nt" else "bin")
     python = binary / ("python.exe" if os.name == "nt" else "python")
     cli = binary / ("titus.exe" if os.name == "nt" else "titus")
-    dist = root / "dist/titus_lang-0.6.0a1-py3-none-any.whl"
+    dist = root / "dist/titus_lang-0.7.0-py3-none-any.whl"
     env = {**os.environ, "PYTHONNOUSERSITE": "1", "PYTHONUTF8": "1"}
     env.pop("PYTHONPATH", None)
 

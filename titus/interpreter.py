@@ -358,7 +358,10 @@ class Runtime:
         con = self.eval(toks[:-1], env)
         if not isinstance(con, sqlite3.Connection):
             raise TitusError("sql needs a database")
-        q = sql.prepare("\n".join(node["sql"]))
+        # A node belongs to this run. Reuse its syntax, never a cursor or a bound value.
+        if "prepared" not in node:
+            node["prepared"] = sql.prepare("\n".join(node["sql"]))
+        q = node["prepared"]
         params = [db_value(self.expression(tree, env)) for tree in q.params]
         return execute_query(con, q.text, params)
 

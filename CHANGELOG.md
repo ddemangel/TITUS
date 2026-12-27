@@ -1,12 +1,20 @@
 # Changelog
 
+## 0.7.0 · Experimental · 2026-12-27
+
+- Added `titus verify` with selectable execution paths and an independent expected output. The signed shop now checks the number of sales with `ensure` in TITUS, Python and Rust.
+- Reused parsed SQL in interpreted loops while binding fresh parameter values. Stopped `titus check` after native type and SQL checking.
+- Added opt-in `--incremental` runtime object reuse to local direct builds. The compiler still checks and assembles the application on each build.
+- Added portable verification to the local VS Code extension and aligned the CLI, packages, Studio, offline shop and publication checks.
+- See [release notes](docs/RELEASE_0.7.0.md), [validation](docs/VALIDATION.md) and [implementation languages](README.md#what-is-written-in-titus).
+
 ## 0.6.0a1 · Experimental alpha
 
 - Try a signed order in [the offline shop](TITUS-Boutique.html) or use `titus demo shop` for a loopback client and server. The original `titus demo all` output remains stable.
 - Added `titus run -` and five [commented programs](examples/README.md) with generated Python and Rust sources.
 - Added `titus convert` for the portable subset. Generate independent project directories with `--project`. The HTTP shop stays in TITUS.
 - Both native backends now reuse up to 32 prepared application writes across connections, keyed by connection and query text. Queries with result columns and internal receipt statements stay outside the cache.
-- Added local [validation instructions](docs/VALIDATION.md), conversion checks and browser tests.
+- Added local [validation instructions](docs/VALIDATION_0.6.0a1.md), conversion checks and browser tests.
 
 ## 0.5.0a1 · Experimental alpha
 

@@ -1,14 +1,23 @@
-# Vérification locale de TITUS 0.6.0a1
+# Vérification locale de TITUS 0.7.0
 
-27 décembre 2026 · Alpha · Linux x86-64, Debian 13, GCC 14.2, OpenSSL 3.5.10, cryptography 50.0.0, Rust 1.101.0 et Chromium 158.
+27 décembre 2026 · Version expérimentale · Linux x86-64, Debian 13, GCC 14.2, OpenSSL 3.5.10, cryptography 50.0.0, Rust 1.101.0 et Chromium 158.
 
-Cette version reprend [0.5.0a1](VALIDATION_0.5.0a1.md). La référence historique du dépôt est [8b6ffe2](https://github.com/ddemangel/TITUS/commit/8b6ffe2a7565de72db1b5316031ff508e31a8697). Les dix exemples d’origine et les tests antérieurs sont conservés. Les contrôles portent sur ce corpus et sur les nouveaux cas décrits ici.
+La référence de cette mise à jour est [la fusion 0.6.0a1](https://github.com/ddemangel/TITUS/commit/19e2c77856ffcdbfa8403cde01fd8e2d447274cd). [Résultats précédents](VALIDATION_0.6.0a1.md). Les observations ci-dessous concernent des données de test et les parcours indiqués.
+
+## Nouveaux contrôles
+
+- `titus verify` a comparé sept exécutions du programme de commande signée. Les quantités 2, 3 et 11 ont donné respectivement 8, 7 et 10 articles restants, une, une et zéro ventes, et des totaux de 1 300, 1 950 et 0 centimes. Une autre exécution a vérifié le rapport signé sur cinq parcours prenant en charge les fichiers.
+- Une boucle de cinq passages sur deux instructions SQL et une création de table a préparé trois syntaxes et produit cinq valeurs distinctes. Une seconde exécution a refait ses trois préparations.
+- Le backend direct a réutilisé son runtime après une modification du programme. Une entrée endommagée et un changement des options de prétraitement ont déclenché des recompilations. Le test vérifie aussi le refus d’un répertoire de cache accessible à d’autres utilisateurs.
+- Les bases SQLite créées avec les versions 0.2.0 et 0.6.0a1 sont restées identiques après lecture sur quatre moteurs. Une écriture suivie de trois relances n’a produit qu’un reçu. Chaque ancienne version a relu le nouvel état. Les clés chiffrées de test ont été relues dans les deux sens.
+- Les exemples `math`, `lists` et `users` compilés pour WASI ont donné les sorties attendues. Les exécutables Windows PE32+ ont été générés et leur format a été contrôlé. Les tests de conversion sous Windows et macOS relèvent de la matrice GitHub Actions.
+- Les commandes de l’extension VS Code ont été vérifiées avec un hôte simulé. Le paquet VSIX a été construit localement.
 
 ## Résultats
 
 | Contrôle | Observation |
 |---|---|
-| Suite Python | 189 tests existants et 11 nouveaux, soit 200 contrôles avec le fournisseur optionnel RustCrypto. Son test d’interopérabilité est ignoré si ce fournisseur est absent. |
+| Suite Python | 200 tests existants et 11 nouveaux, soit 211 contrôles réussis sous CPython 3.12 et 3.13, puis avec le noyau natif sous 3.12, avec le fournisseur optionnel RustCrypto. Son test d’interopérabilité est ignoré si ce fournisseur est absent. |
 | Compilateur | Les deux passes en TITUS ont produit deux traductions C11 successives identiques. Dix autres programmes ont généré le même C11 avec le noyau hébergé et compilé. |
 | Programmes historiques | 10 programmes interprétés, 10 en bytecode, 9 en C11 et 9 en assembleur direct. Les sorties de `titus demo all` correspondent aux 13 démonstrations du contrat initial. |
 | Boutique | Une seule commande à 1 300 centimes après trois envois. Il reste 8 carnets. Un message modifié est refusé avec HTTP 403. Un changement signé sous le même identifiant reçoit HTTP 409. La quantité 11 dans l’exemple 4 laisse le stock de 10 intact. |
@@ -36,6 +45,7 @@ python tools/once_canary.py --direct --bytecode
 python tools/contract.py
 cargo test --release --locked --manifest-path titus/port/Cargo.toml
 python tools/check_conversion.py
+titus verify examples/quickstart/04_orders_with_signature.titus --expect examples/quickstart/04_orders_with_signature.txt
 titus demo shop
 ```
 
@@ -49,4 +59,4 @@ python tools/studio_canary.py
 python tools/shop_canary.py
 ```
 
-La configuration CI prévoit une vérification du convertisseur sous Linux, macOS et Windows. Seul Linux x86-64 a été exécuté ici. Les petits écrans sont simulés dans Chromium. Aucune exécution publique de GitHub Actions et aucun audit indépendant ne sont attestés. Le noyau en TITUS utilise encore Python pour le pilotage, le typage, la préparation SQL et la génération directe. Voir la [feuille de route](ROADMAP_FR.md) et les [limites de la portabilité](PORTABILITE_FR.md).
+Les petits écrans sont simulés dans Chromium. Les résultats locaux sont distincts des [exécutions GitHub Actions](https://github.com/ddemangel/TITUS/actions). Le noyau en TITUS utilise encore Python pour le pilotage, le typage, la préparation SQL et la génération directe. Le convertisseur et l’interpréteur sont écrits en Python. L’audit externe, la spécification stable, l’autohébergement complet et le périmètre des plateformes prises en charge restent ouverts. Voir la [feuille de route](ROADMAP_FR.md) et les [limites de la portabilité](PORTABILITE_FR.md).

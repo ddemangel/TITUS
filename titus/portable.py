@@ -59,6 +59,14 @@ def sql(db, query, params):
         cur.close()
 
 
+def ensure(condition, message):
+    if type(condition) is not bool or not isinstance(message, str):
+        raise ValueError("ensure expects a boolean and a message")
+    if not condition:
+        raise ValueError(message)
+    return True
+
+
 def field(row, name):
     v = row[name]
     if type(v) not in (str, int):

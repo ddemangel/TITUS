@@ -4,6 +4,8 @@
 
 **TITUS IS THE ULTIMATE SIMPLICITY** · *Write less. Build safer.*
 
+[**TITUS 0.7.0**](https://github.com/ddemangel/TITUS/releases/tag/v0.7.0) · Experimental · [Download the offline shop](https://github.com/ddemangel/TITUS/releases/download/v0.7.0/TITUS-Boutique.html) · [Download Studio](https://github.com/ddemangel/TITUS/releases/download/v0.7.0/studio.html) · [Latest release](https://github.com/ddemangel/TITUS/releases/latest)
+
 **The customer clicked three times. How many orders did you ship?** TITUS is a programming language with bound SQL parameters, signed messages and local transactions that survive retries.
 
 **Try it in 10 seconds** · Open [TITUS-Boutique.html](TITUS-Boutique.html) from the extracted download. Order two notebooks, then retry twice. You should see **1 order, €13.00 and 8 notebooks left**. Change the quantity after signing to see the signature rejected. The shop runs locally with disposable data. On GitHub, download the HTML before opening it.
@@ -45,6 +47,24 @@ titus demo shop
 ```
 
 The server checks the signature, looks up the price and commits the order. The demo also tries a modified message (403) and a newly signed change using the same ID (409). See the [server](titus/apps/shop/server.titus), [client](titus/apps/shop/client.titus) and [setup](titus/apps/shop/setup.titus). Run `titus new shop my-shop` to keep a copy.
+
+### Test the same order across languages
+
+With the Python installation above, run this from the source directory. No Rust or C toolchain is required for this first check.
+
+```bash
+titus verify examples/quickstart/04_orders_with_signature.titus --expect examples/quickstart/04_orders_with_signature.txt --engines bytecode python roundtrip
+```
+
+Expect `PASS 4 executions and expected file agree`. The interpreter, bytecode, generated Python and TITUS recovered via Python and Rust must all match the [expected receipt](examples/quickstart/04_orders_with_signature.txt). The program also checks the number of orders with `ensure`. Change `quantity = 2` to `quantity = 3` in a copy and the original receipt will fail at line 7. The correct stock is now 7 and the total is 1,950 cents.
+
+To **execute all seven paths**, including C11, direct assembly and a real Rust release build, use the following command on a supported Linux or macOS host with [native dependencies](#compile-a-program) and Cargo installed.
+
+```bash
+titus verify examples/quickstart/04_orders_with_signature.titus --expect examples/quickstart/04_orders_with_signature.txt
+```
+
+Use trusted deterministic examples in the [portable subset](MANUAL.md#verify-a-portable-program). Agreement covers this input and its printed results. Compare public outcomes such as signature validity, since newly generated keys vary on every run.
 
 ### Sign a file and verify it
 
@@ -105,7 +125,7 @@ titus recovered.titus
 
 All three end with `8`, `1`, `1300` for remaining stock, order count and cents. Edit the price in the Rust source and convert back to try a different sale. `--project` supplies supporting code for SQLite, signing and encryption. Rust runs without Python. Conversion reads source, never executes it. Unsupported syntax produces a diagnostic. Frameworks, HTTP servers and arbitrary dependencies are outside this first version.
 
-**v0.6.0a1** · Experimental alpha · MIT · [Security model](SECURITY.md) · [Use cases](docs/USAGES_FR.md) · [Roadmap and evidence](docs/ROADMAP_FR.md)
+MIT · [Security model](SECURITY.md) · [Use cases](docs/USAGES_FR.md) · [Roadmap and evidence](docs/ROADMAP_FR.md)
 
 ## Why try TITUS?
 
@@ -137,7 +157,15 @@ titus demo stream
 titus demo stream --source
 ```
 
-The compiler still uses Python for type checking, SQL preparation and direct assembly generation. The [build guide in French](docs/PERFORMANCE_FR.md) covers the optional native core, text compression, bounded requests and the experimental RustCrypto provider. OpenSSL remains the default native provider.
+### What is written in TITUS?
+
+| Component | Implementation in 0.7.0 |
+|---|---|
+| Compiler | TITUS parses native expressions and emits C11 application code. [Python](titus/compiler.py) handles type checking, SQL preparation and orchestration. The [direct emitter](titus/direct.py) and [bytecode backend](titus/bytecode.py) use Python. The native runtime is C. |
+| Source converter | [Python](titus/convert.py) reads and writes the portable TITUS, Python and Rust subsets. Generated projects use [Python](titus/portable.py) or [Rust](titus/port/src/lib.rs) support code as needed. |
+| Interpreter | [Python](titus/interpreter.py) executes TITUS programs. Offline Studio embeds Python via WebAssembly. |
+
+TITUS is partially self-hosted. The [build guide in French](docs/PERFORMANCE_FR.md) covers the optional native core, text compression, bounded requests and the experimental RustCrypto provider. OpenSSL remains the default native provider.
 
 ## Compile directly to native code
 
@@ -147,6 +175,8 @@ Try the recursive Fibonacci example on Linux or macOS with a local GCC or Clang 
 titusc examples/math.titus --backend direct -o calculation
 ./calculation
 ```
+
+For repeated direct builds, add `--incremental` and choose a new `-o` each time. The compiler can reuse the fixed runtime object after you change the program. It still checks, assembles and links your source. [Cache details](MANUAL.md#8-native-builds).
 
 The result includes `6765`. The executable runs without Python. TITUS generates assembly for the application. The system tools assemble it, build the shared runtime from its fixed C sources and link the program. Inspect the assembly with `titusc examples/math.titus -S`. The existing `titusc examples/math.titus` command still emits C11.
 

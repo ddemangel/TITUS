@@ -1,6 +1,8 @@
 name: TITUS CI
 on:
   push:
+    branches-ignore: [main]  # main.yml calls these same checks before publication
+    tags: ["**"]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -55,6 +57,11 @@ jobs:
       - run: python tools/once_canary.py --direct
       - run: python tools/once_canary.py --direct --bytecode
       - run: python tools/check_sql_cache.py
+      - name: Check signed orders on both native backends
+        run: >-
+          titus verify examples/quickstart/04_orders_with_signature.titus
+          --expect examples/quickstart/04_orders_with_signature.txt
+          --engines c11 direct
       - run: python tools/bootstrap.py
       - run: python tools/build_core.py
       - run: python tools/contract.py
@@ -86,6 +93,13 @@ jobs:
       - run: rustup default stable
       - run: cargo test --release --locked --manifest-path titus/port/Cargo.toml
       - run: python tools/check_conversion.py
+      - name: Check signed orders in the portable engines
+        run: >-
+          titus verify examples/quickstart/04_orders_with_signature.titus
+          --expect examples/quickstart/04_orders_with_signature.txt
+          --engines bytecode python rust roundtrip
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/build/portable
 
   package:
     runs-on: ubuntu-24.04

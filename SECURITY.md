@@ -1,6 +1,10 @@
 # TITUS security model
 
-TITUS 0.6.0a1 is an experimental alpha. Use synthetic data and trusted programs. It has not been independently audited. No certification, complete memory-safety guarantee or protection against arbitrary code is claimed.
+TITUS 0.7.0 is experimental. Use synthetic data and trusted programs. It has not been independently audited. No certification, complete memory-safety guarantee or protection against arbitrary code is claimed.
+
+## Verification and incremental builds
+
+`titus verify` executes the input and generated programs. Use trusted sources, synthetic fixtures and a trusted toolchain. Cargo may download and build dependencies. The disposable workspaces keep the example data separate. They do not restrict the operating system permissions of a process. Checks cover output and explicit assertions for the current inputs. The optional direct backend cache holds compiled runtime objects in a private local directory. Its checksum detects accidental damage. Treat the cache as trusted executable input and avoid shared writable caches.
 
 ## Shop and translated programs
 
