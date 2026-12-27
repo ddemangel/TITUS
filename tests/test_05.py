@@ -146,6 +146,7 @@ print unpack_text(rows[0].entry) == value
 
     def test_malformed_packets(self):
         packet = data.pack_text("a" * 4096)
+        invalid_hex = (packet[:14] + "z" + packet[15:], packet[:-1] + "z")
         invalid_utf8 = "tp1z:00001000:" + zlib.compress(b"\xff" * 4096).hex()
         for value in (
             "",
@@ -153,16 +154,17 @@ print unpack_text(rows[0].entry) == value
             packet + "00",
             packet[:-2],
             packet.upper(),
+            *invalid_hex,
             packet.replace("00001000", "00001001"),
             packet.replace("00001000", "01000001"),
             invalid_utf8,
         ):
             with self.assertRaises(TitusError):
                 data.unpack_text(value)
-        for value in (packet + "00", invalid_utf8):
+        for value in (packet + "00", invalid_utf8, *invalid_hex):
             for mode in (build, build_direct):
                 r = self.invoke(f'print unpack_text("{value}")', mode)
-                self.assertNotEqual(r.returncode, 0)
+                self.assertEqual(r.returncode, 1, r.stderr)
                 self.assertIn("invalid text packet", r.stderr)
 
     def test_bounds_and_types(self):

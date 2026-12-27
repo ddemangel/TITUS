@@ -375,7 +375,8 @@ class Transport(Project):
                 capture_output=True,
                 check=True,
             )
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             ctx.load_cert_chain(cert, key)
             server.socket = ctx.wrap_socket(server.socket, server_side=True)
         t = threading.Thread(target=server.serve_forever, args=(0.03,), daemon=True)

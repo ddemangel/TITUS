@@ -30,12 +30,9 @@ static Obj *pack_text(Obj *source) {
         uLongf len = compressBound(n);
         Bytef *p = grow(NULL, len);
         int rc = compress2(p, &len, (Bytef *)source->bytes, n, Z_BEST_SPEED);
-        if (rc != Z_OK) {
-            free(p);
-            fail("compression failed");
-        }
-        if (14 + 2 * len < n) {
-            Obj *out = new_obj(TEXT);
+        Obj *out = NULL;
+        if (rc == Z_OK && 14 + 2 * len < n) {
+            out = new_obj(TEXT);
             out->len = (long long)(14 + 2 * len);
             out->bytes = grow(NULL, (size_t)out->len + 1);
             snprintf(out->bytes, 15, "tp1z:%08x:", (unsigned)n);
@@ -44,14 +41,30 @@ static Obj *pack_text(Obj *source) {
                 out->bytes[15 + 2*i] = pack_digits[p[i] & 15];
             }
             out->bytes[out->len] = 0;
-            free(p);
-            return out;
         }
         free(p);
+        if (rc != Z_OK) fail("compression failed");
+        if (out) return out;
     }
     Obj *prefix = text_new("tp1r:", 5);
     Obj *out = concat(prefix, source);
     release(prefix);
+    return out;
+}
+/* The caller owns the compressed bytes on every exit path. */
+static Obj *pack_inflate(const Bytef *bytes, size_t compressed, uint32_t size) {
+    Obj *out = new_obj(TEXT);
+    out->len = size;
+    out->bytes = grow(NULL, (size_t)size + 1);
+    uLongf len = size;
+    uLong used = (uLong)compressed;
+    int rc = uncompress2((Bytef *)out->bytes, &len, bytes, &used);
+    if (rc != Z_OK || len != size || used != compressed ||
+        !pack_utf8((const unsigned char *)out->bytes, size)) {
+        release(out);
+        return NULL;
+    }
+    out->bytes[size] = 0;
     return out;
 }
 static Obj *unpack_text(Obj *packet) {
@@ -73,27 +86,15 @@ static Obj *unpack_text(Obj *packet) {
     if (size > PACK_MAX || size < PACK_MIN || n >= size) fail("invalid text packet");
     size_t compressed = (n - 14) / 2;
     Bytef *bytes = grow(NULL, compressed);
-    for (size_t i = 0; i < compressed; ++i) {
+    size_t i = 0;
+    for (; i < compressed; ++i) {
         int a = pack_digit((unsigned char)p[14 + 2*i]);
         int b = pack_digit((unsigned char)p[15 + 2*i]);
-        if (a < 0 || b < 0) {
-            free(bytes);
-            fail("invalid text packet");
-        }
+        if (a < 0 || b < 0) break;
         bytes[i] = (Bytef)(16*a + b);
     }
-    Obj *out = new_obj(TEXT);
-    out->len = size;
-    out->bytes = grow(NULL, (size_t)size + 1);
-    uLongf len = size;
-    uLong used = (uLong)compressed;
-    int rc = uncompress2((Bytef *)out->bytes, &len, bytes, &used);
+    Obj *out = i == compressed ? pack_inflate(bytes, compressed, size) : NULL;
     free(bytes);
-    if (rc != Z_OK || len != size || used != compressed ||
-        !pack_utf8((const unsigned char *)out->bytes, size)) {
-        release(out);
-        fail("invalid text packet");
-    }
-    out->bytes[size] = 0;
+    if (!out) fail("invalid text packet");
     return out;
 }
