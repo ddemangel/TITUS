@@ -28,6 +28,6 @@ jobs:
           python tools/browser_canary.py
           python tools/studio_canary.py
           python tools/shop_canary.py
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: compat/0.7/site
