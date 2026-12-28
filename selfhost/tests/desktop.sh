@@ -25,4 +25,10 @@ for run in demo vm app;do cmp "$expected" "$d/$run";done
 "$t" convert "$d/catalog.py" --to titus >"$d/catalog.titus"
 "$t" run "$d/catalog.titus" >"$d/catalog"
 cmp selfhost/tests/expected/03_simple_shop.txt "$d/catalog"
+decimals="$PWD/selfhost/tests/negative-decimal.titus"
+"$t" run "$decimals" >"$d/decimal-vm"
+"$t" build "$decimals" -o "$d/decimal"
+"$d/decimal" >"$d/decimal-direct"
+for mode in vm direct; do cmp selfhost/tests/expected/negative-decimal.txt "$d/decimal-$mode"; done
+echo "Decimal negation confirmed on $platform"
 echo "Local application, conversion and CLI passed on $platform"

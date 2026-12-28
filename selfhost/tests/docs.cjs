@@ -52,7 +52,15 @@ try {
     assert.equal(run(cli,'run',path.join(quick,src)),read('selfhost/tests/expected/' + src.slice(0,-6) + '.txt'))
   }
   const data = json('benchmarks/samples.json')
-  assert.equal(createHash('sha256').update(fs.readFileSync(cli)).digest('hex'),data.sha256.titus10)
+  const builds = json('benchmarks/builds.json')
+  const digest = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex')
+  assert.equal(data.sha256.titus10, builds.measuredCompiler)
+  assert.equal(digest(cli), builds.currentCompiler)
+  for (const [file, hash] of Object.entries(builds.programs)) {
+    const binary = path.join(temp, 'bench-' + file)
+    run(cli, 'build', path.resolve('benchmarks', file), '-o', binary)
+    assert.equal(digest(binary), hash, file)
+  }
   const median = (task,key) => {
     const a = [...data.samples[task][key]].sort((a,b)=>a-b)
     return a[Math.floor(a.length / 2)]

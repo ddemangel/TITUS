@@ -1,0 +1,13 @@
+{
+  "measuredCompiler": "40ff47347c1ffbf8691e1ef6fbab89d91e173a8fa3259d5478f516fe8d0c98bc",
+  "currentCompiler": "aa4b71bc385ccb5045937c7897c385a66c08e9899a9a9cb4ab759f8ea168d2ba",
+  "programs": {
+    "batch.titus": "cfc06c920a734c840b91755e246933346776d24f0a409ecc2c2e7b8f90beb211",
+    "batched.titus": "de43752dc2c534fbb90e7b21850f40f75a7f3933f3de779857549ca941ea1cb4",
+    "find.titus": "d8074517aeb0c1b071403893441cfdfe8894cf4ca6684ceffa01adf28aec208c",
+    "identity.titus": "6e1313bda74cdb8e4ddfba868e35b82e0fd83029de61aaf8790151c5d8c4c71b",
+    "lookup.titus": "c1722ce8b28573701e72469dcaf98ed24027fc5a31d40c91bd428a59a32f9580",
+    "orders.titus": "195754288cb2e14086ef1dc6979cded2cb1667a79a1017181af6a77f6f98dd9a",
+    "read.titus": "b00a423afa3a40e125ce806bf2120d2b9fc518ea2e3a5c95110e14614afa4c39"
+  }
+}

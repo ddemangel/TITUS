@@ -4,7 +4,7 @@ set -eu
 T=${TITUS_TEST_CLI:-"$PWD/platforms/linux-x86_64/bin/titus"}
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-for sample in batch guard;do
+for sample in batch guard negative-decimal;do
     src=selfhost/tests/$sample.titus
     expected=selfhost/tests/expected/$sample.txt
     PATH=/no-tools "$T" run "$src" >"$d/test"

@@ -40,3 +40,7 @@ The original campaign interleaved variants in a seeded randomized order with a m
 Each order is signed and verified. A modified order must fail verification. The original is encrypted, written to in-memory SQLite, read back and decrypted. The program checks the recovered value. Batches preserve input order and keep the database on the main thread. They delay the first write until a page is ready. This measures throughput on synthetic data without disk durability, payment processing or a live network.
 
 The ratio of one-worker to four-worker median time was **2.92** in the original run and **3.07** in the recheck. The original time for 50,000 indexed reads fell by **19.1%** relative to the 0.9 build. The 256 isolated cryptographic cycles took **8.2% longer** and the sequential order loop took **1.1% longer**. Three trials are insufficient to establish a small difference reliably. These results apply to the programs above and give no assurance about independent workloads, other languages or security.
+
+## Compiler revision
+
+The two timing runs used the [original preview compiler](https://github.com/ddemangel/TITUS/commit/5c068f7647be7e4abc9a8a7aca22441f812b5649). A subsequent correction added unary negation for decimals. All seven direct Linux benchmark programs compiled to byte-identical executables before and after the change. The [build fingerprints](builds.json) distinguish the compiler revisions. CI regenerates and checks the seven outputs. The recorded compilation times and interpreter measurements belong to the initial compiler.

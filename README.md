@@ -38,7 +38,7 @@ Look for **applied → replay → replay**. The client then receives HTTP 403 fo
 | Build the signed order example with a ready runtime | 122.676 ms via C11 | **11.217 ms** direct | Both build paths use 0.10 |
 | 256 cryptographic cycles without SQL | 434.389 ms on 0.9-dev | 469.845 ms | **8.2% slower** |
 
-These are medians from one Debian 13 campaign, with 3, 21, 9 and 9 trials per variant respectively. The batch gain measures throughput. A single order has a different latency profile. A serial loop over 10,000 orders also took 1.1% longer than 0.9. [Inspect the samples, rerun the programs and see a second run](benchmarks/).
+These are medians from the initial 0.10 preview on Debian 13, with 3, 21, 9 and 9 trials per variant respectively. The batch gain measures throughput. A single order has a different latency profile. A serial loop over 10,000 orders also took 1.1% longer than 0.9. [Inspect the samples, rerun the programs and see a second run](benchmarks/).
 
 ## Copy a program
 

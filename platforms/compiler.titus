@@ -993,6 +993,25 @@ function renderLiteral(app, f, raw)
     result = binaryReg(f, "+", result, literal(f, zSlice(s, skipped, zSize(s))))
   return result
 
+# Decimals keep their exact digits, including trailing zeros. Evaluate the
+# operand once and change only its sign. Zero keeps its original scale.
+function negateDecimal(f, value)
+  zero = integer(f, 0)
+  origin = emitOp(f, "builtin", kindOf("decimal"), [zero], "zFromInt")
+  sign = emitOp(f, "builtin", kindOf("number"), [value, origin], "zCmp")
+  digits = showReg(f, value)
+  result = emitOp(f, "copy", kindOf("text"), [digits], "")
+  isZero = step(f, "branch", -1, [binaryReg(f, "==", sign, zero)], "or")
+  negative = step(f, "branch", -1, [binaryReg(f, "<", sign, zero)], "or")
+  step(f, "copy", result, [binaryReg(f, "+", literal(f, "-"), digits)], "")
+  done = step(f, "jump", -1, [], "")
+  negative.target = len(f.ops)
+  size = emitOp(f, "length", kindOf("number"), [digits], "")
+  step(f, "builtin", result, [digits, integer(f, 1), size], "zSlice")
+  done.target = len(f.ops)
+  isZero.target = done.target
+  return emitOp(f, "builtin", kindOf("decimal"), [result], "zFloat")
+
 function lower(app, f, e, id)
   node = e.nodes[id]
   op = node.op
@@ -1034,6 +1053,13 @@ function lower(app, f, e, id)
     for each i in range(1, len(children))
       append(args, lower(app, f, e, children[i]))
     return invoke(app, f, fn.value, args, fixed)
+  if op == "un" and v == "-"
+    item = e.nodes[children[0]]
+    if item.op == "num" and has(item.value, ".")
+      for each i in range(0, zSize(item.value))
+        if has("123456789", zAt(item.value, i))
+          return emitOp(f, "builtin", kindOf("decimal"), [literal(f, "-" + item.value)], "zFloat")
+      return emitOp(f, "builtin", kindOf("decimal"), [literal(f, item.value)], "zFloat")
   a = lower(app, f, e, children[0])
   if op == "field"
     return readField(app, f, a, v)
@@ -1041,6 +1067,8 @@ function lower(app, f, e, id)
     if v == "not"
       requireType(f, a, "bool")
       return emitOp(f, "not", kindOf("bool"), [a], "")
+    if f.regs[a].name == "decimal"
+      return negateDecimal(f, a)
     return binaryReg(f, "-", integer(f, 0), a)
   if op == "op" and (v == "and" or v == "or")
     requireType(f, a, "bool")
@@ -2080,6 +2108,9 @@ function hostCall(dest, name, args, slots)
     dest.obj = zHandle(zDisplay(input.obj))
     return true
   first = zView(input.obj)
+  if name == "zSlice"
+    dest.obj = zHandle(zSlice(first, slots[args[1]].n, slots[args[2]].n))
+    return true
   if name == "zFloat"
     dest.obj = zFloat(first)
     return true

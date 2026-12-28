@@ -97,7 +97,6 @@ jobs:
           TEST_TITUS="$PWD/platforms/linux-x86_64/bin/titus" node editors/vscode/test.cjs
 
   portable:
-    name: Legacy 0.7 with Python ${{ matrix.python }}
     defaults:
       run:
         working-directory: compat/0.7
@@ -125,7 +124,6 @@ jobs:
           python -m unittest discover -s tests -p test_docs.py -v
 
   native:
-    name: Legacy 0.7 native
     defaults:
       run:
         working-directory: compat/0.7
@@ -167,7 +165,6 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   conversion:
-    name: Legacy 0.7 conversion on ${{ matrix.os }}
     defaults:
       run:
         working-directory: compat/0.7
@@ -199,7 +196,6 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/build/portable
 
   package:
-    name: Legacy 0.7 package
     defaults:
       run:
         working-directory: compat/0.7

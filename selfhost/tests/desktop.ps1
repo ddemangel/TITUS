@@ -23,6 +23,14 @@ try {
     Invoke-TitusNative build $src -o $program
     $actual = & $program
     if ($LASTEXITCODE -ne 0 -or ($actual -join [Environment]::NewLine) -ne $expected) { throw 'Native result mismatch' }
+    $decimals = (Resolve-Path './selfhost/tests/negative-decimal.titus').Path
+    $expectedDecimals = (Get-Content -Encoding UTF8 './selfhost/tests/expected/negative-decimal.txt') -join [Environment]::NewLine
+    if ((Invoke-TitusNative run $decimals) -ne $expectedDecimals) { throw 'Decimal VM result mismatch' }
+    $program = Join-Path $work 'decimal.exe'
+    Invoke-TitusNative build $decimals -o $program
+    $actual = & $program
+    if ($LASTEXITCODE -ne 0 -or ($actual -join [Environment]::NewLine) -ne $expectedDecimals) { throw 'Native decimal result mismatch' }
+    Write-Output 'Decimal negation confirmed on Windows x64'
     Write-Output 'Local application and CLI passed on Windows x64'
 } finally {
     Remove-Item -Recurse -Force -LiteralPath $work

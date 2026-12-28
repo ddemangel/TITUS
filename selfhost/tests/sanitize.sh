@@ -15,7 +15,7 @@ san_cc -c runtime/rt.c -o "$d/rt.o"
 san_link seed.c "$compiler"
 "$compiler" self build/compiler.titus -o "$d/seed.c"
 cmp seed.c "$d/seed.c"
-for file in tests/batch.titus tests/guard.titus ../examples/*.titus ../examples/quickstart/*.titus ../titus/apps/*/main.titus; do
+for file in tests/batch.titus tests/guard.titus tests/negative-decimal.titus ../examples/*.titus ../examples/quickstart/*.titus ../titus/apps/*/main.titus; do
     case "$file" in
         */save.titus|*/load.titus) continue ;;
         ../titus/apps/*) case "$file" in

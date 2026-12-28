@@ -1,5 +1,6 @@
 ASan + UBSan passed for tests/batch.titus
 ASan + UBSan passed for tests/guard.titus
+ASan + UBSan passed for tests/negative-decimal.titus
 ASan + UBSan passed for ../examples/demo.titus
 ASan + UBSan passed for ../examples/encrypt.titus
 ASan + UBSan passed for ../examples/lists.titus
