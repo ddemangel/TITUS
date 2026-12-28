@@ -28,7 +28,7 @@ Les résultats établissent la compatibilité des programmes fournis dans les co
 - Les exceptions couvrent une liste de primitives et de conditions locales. Une erreur provenant d’une fonction appelée peut encore interrompre le programme. Des structures dynamiques, certaines opérations décimales et l’affichage de listes hétérogènes restent incomplets.
 - Une projection simple sur une base sans schéma déclaré localement renvoie les champs sous forme de texte. Les types des colonnes sont contrôlés à l’exécution. Pour conserver le type numérique, déclarer le schéma avec `CREATE TABLE IF NOT EXISTS` ou convertir explicitement.
 - Le convertisseur prend en charge les exemples du sous-ensemble commun. L’ancienne commande de comparaison des moteurs, `--against`, le bytecode historique, WASI et l’ancien Studio ne sont pas inclus dans le projet natif.
-- Les deux cibles Linux disposent d’images natives produites en auto-compilation. La campagne locale utilise QEMU pour ARM64. Les trois préversions de bureau ont un profil réduit sans clés post-quantiques. Les exécutions sur les systèmes cibles sont suivies dans [GitHub Actions](https://github.com/ddemangel/TITUS/actions/workflows/main.yml). La [notice](platforms/NOTICE.md) précise les bibliothèques nécessaires. Les paquets restent expérimentaux.
+- Les deux cibles Linux disposent d’images natives produites en auto-compilation. La campagne locale utilise QEMU pour ARM64. Les trois préversions de bureau ont un profil réduit sans clés post-quantiques. Les exécutions sur les systèmes cibles sont suivies dans [les résultats sur les cinq systèmes](docs/VALIDATION.md). La [notice](platforms/NOTICE.md) précise les bibliothèques nécessaires. Les paquets restent expérimentaux.
 - Un nouveau runtime se construit avec des outils C. L’image fournie permet d’utiliser directement la chaîne TITUS et de produire les exécutables pris en charge. La prise en charge de nouveaux services natifs nécessite une nouvelle image.
 - Les tests ne prouvent pas la sécurité générale du langage. Ne pas traiter de secrets de production avec cette version expérimentale.
 
@@ -42,7 +42,11 @@ make distribution
 make parity
 make isolated
 make test
-ASAN_OPTIONS=detect_leaks=0 make sanitize
+make sanitize
 ```
 
 Pour ARM64, définir `QEMU` et `SYSROOT` avant les tests. Le manifeste contrôle les fichiers livrés, sans authentifier leur provenance. Les [mesures TITUS](benchmarks/) sont reproductibles depuis le dépôt.
+
+## Contrôles pendant l’intégration
+
+Le test Linux ARM64 a aussi été exécuté sur une machine ARM64 avec reconstruction identique du compilateur et les 46 parcours interprétés et compilés. Mac Intel, Mac Apple Silicon et Windows x64 ont exécuté la réservation de stock avec la démo, l’interpréteur puis l’exécutable produit. Les [journaux par système](docs/VALIDATION.md) précisent le périmètre. La chaîne historique isolée dans [compat/0.7](compat/0.7/) a également passé ses 211 tests avec ses fichiers d’origine.

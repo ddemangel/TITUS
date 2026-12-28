@@ -4,7 +4,7 @@
 
 **TITUS IS THE ULTIMATE SIMPLICITY** · *Write less. Build safer.*
 
-[**0.10.0-dev · Native preview**](docs/RELEASE_0.10.0-dev.md) · [Downloads](https://github.com/ddemangel/TITUS/releases) · [Guide en français](docs/GUIDE_FR.md) · [Benchmarks](benchmarks/) · [Migrating from 0.7](MANUAL.md) · [CI](https://github.com/ddemangel/TITUS/actions/workflows/main.yml)
+[**0.10.0-dev · Native preview**](docs/RELEASE_0.10.0-dev.md) · [Downloads](https://github.com/ddemangel/TITUS/releases) · [Guide en français](docs/GUIDE_FR.md) · [Benchmarks](benchmarks/) · [Platform tests](docs/VALIDATION.md) · [Migrating from 0.7](MANUAL.md) · [CI](https://github.com/ddemangel/TITUS/actions/workflows/main.yml)
 
 **A customer clicks “Buy” three times. How many orders do you ship?** TITUS combines parameterized SQLite, explicit permissions and signed messages in one language. The shop records a single sale, returns the same receipt on retries and rejects changes to a signed order.
 
@@ -97,7 +97,7 @@ All six directions work for the supported common subset. To include support file
 
 ## Choose a distribution
 
-Keep the matching `bin` and `lib` directories together. Use the appropriate folder under `platforms/`.
+The [five target jobs](docs/VALIDATION.md) ran the supplied compiler and a generated program on each system. Keep the matching `bin` and `lib` directories together. Use the appropriate folder under `platforms/`.
 
 | Folder | First demo | Profile |
 | --- | --- | --- |

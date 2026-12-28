@@ -30,7 +30,8 @@ try {
   for (const e of spec.examples) program('spec-' + e.name, e.source, e.stdout)
   const docs = ['README.md','MANUAL.md','docs/GUIDE_FR.md','SECURITY.md','CONTRIBUTING.md',
                 'benchmarks/README.md','examples/README.md','platforms/NOTICE.md','selfhost/README.md','VERIFICATION-0.10.md']
-  for (const f of docs) {
+  for (const name of fs.readdirSync('docs')) if (name.endsWith('.md')) docs.push(path.join('docs',name))
+  for (const f of new Set(docs)) {
     for (const link of read(f).split('](').slice(1)) {
       const file = link.split(')')[0].split('#')[0]
       if (file && !file.includes('://')) assert.ok(fs.existsSync(path.resolve(path.dirname(f),file)), f + ' -> ' + file)
