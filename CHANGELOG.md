@@ -1,4 +1,17 @@
-# Changelog
+# Changements
+
+## 0.10.0-dev · 28 décembre 2026
+
+- La négation conserve les décimales des littéraux, des variables, des champs et des résultats de division. Le [test de régression](selfhost/tests/negative-decimal.titus) compare notamment les seuils négatifs et la double négation.
+- Le projet autonome utilise le compilateur, les contrôles de types, l’interpréteur et le convertisseur TITUS, avec un runtime C. La [chaîne de référence 0.7](compat/0.7/) reste utilisable séparément.
+- Le compilateur traite les autorisations réseau de boucle locale, les appels HTTP JSON synchrones et en attente, les flux, les gestionnaires de requêtes et certaines branches `try` et `catch`.
+- Le lecteur SQL sait ouvrir une base issue d’un import séparé pour des projections simples. Les valeurs sont liées. Une erreur d’écriture prise en charge peut annuler une transaction `once` et libérer son identifiant pour une nouvelle tentative.
+- Quatre fonctions de lots cryptographiques répartissent les opérations indépendantes sur 1 à 16 travailleurs Linux. Les contextes des opérations et les en-têtes réutilisés sont locaux aux fils d’exécution.
+- Les images Linux compactes évitent de charger la pile cryptographique complète pour certains programmes. Le format du runtime change. Conserver les exécutables et les fichiers `.kit` d’une même livraison.
+- `titus demo` propose sept cas, `titus spec --json` expose les exemples et `titus check --json -` lit une entrée standard et propose un indice de correction. L’extension locale VS Code invoque la commande native.
+- La distribution inclut Linux x86-64 et ARM64, deux préversions Mac et une préversion Windows. Les limites de chaque plateforme sont dans la [notice](platforms/NOTICE.md).
+
+Cette version de travail est destinée aux essais de migration. La version antérieure de référence est [TITUS 0.7](https://github.com/ddemangel/TITUS/tree/37bdf3143d5d3206192b0e7581ffc77064896565).
 
 ## 0.7.0 · Experimental · 2026-12-27
 

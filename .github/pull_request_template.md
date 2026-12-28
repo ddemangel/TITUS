@@ -7,4 +7,4 @@ Describe the behavior change and the smallest program that demonstrates it.
 - [ ] Added or updated a regression test
 - [ ] Compared both engines or documented a backend limitation
 - [ ] Updated user-facing examples and security notes if needed
-- [ ] Removed credentials, local paths and generated binaries
+- [ ] Removed secrets and local paths, verified distributed binaries and checksums

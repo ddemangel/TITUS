@@ -1,0 +1,853 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TITUS • Archive du guide 0.2.0</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#181a21;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:#fff;--purple:#4434da;--line:#e1e3e9;--mono:ui-monospace,Consolas,"Liberation Mono",monospace}
+header{height:74px;padding:0 4vw;display:flex;align-items:center;gap:22px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:5}
+.brand{position:relative;overflow:hidden;width:96px;height:40px;flex-shrink:0}.brand img{position:absolute;top:-59.5px;left:-32px;width:160px}header b{font-size:15px;letter-spacing:-.3px;font-weight:550;border-left:1px solid var(--line);padding-left:22px}
+a{color:var(--purple);text-underline-offset:3px;overflow-wrap:anywhere}
+button{color:var(--purple);background:#f0eeff;border-radius:7px;cursor:pointer;padding:9px 14px;font:600 13px/1.35 inherit;border:none;font-family:inherit;font-weight:600}
+button:focus-visible,a:focus-visible{outline:2px solid #7e72e9;outline-offset:3px}
+#paper{margin-left:auto}#menu{display:none}
+main{width:min(1210px,94%);margin:0 auto;display:grid;grid-template-columns:265px minmax(0,1fr);gap:clamp(34px,6vw,90px)}
+aside{position:sticky;top:74px;height:calc(100vh - 74px);overflow:auto;border-right:1px solid var(--line);padding:19px 18px 35px 0}
+aside a{display:block;color:#545967;text-decoration:none;line-height:1.45;font-size:13px;border-radius:6px;padding:6px 12px}
+aside .chapter{font-size:14px;letter-spacing:-.14px;font-weight:640;color:#151722;margin-top:12px}
+aside a:hover,aside a.active{background:#eeecff;color:#3b2bbd}
+article{padding:48px 0 42px;border-bottom:1px solid var(--line);scroll-margin-top:76px}
+section{min-width:0;max-width:790px}p,li{color:#3f4451}li{margin:9px 0}ol,ul{padding-left:24px}
+.overline{font:600 12px/1.6 var(--mono);letter-spacing:.09em;color:var(--purple)}
+h1,h2,h3{line-height:1.18;font-weight:650;letter-spacing:-.04em;text-wrap:balance;scroll-margin-top:95px;break-after:avoid}
+h1{font-size:clamp(34px,4vw,47px);margin:7px 0 16px}
+h1+p{font-size:18px;line-height:1.6}h2{font-size:29px;margin:42px 0 15px;padding-top:24px;border-top:1px solid var(--line)}
+h3{font-size:21px;margin:30px 0 12px}strong{color:#12141e}
+code,pre{font-family:var(--mono)}code{background:#f0f1f6;border-radius:4px;padding:.13em .32em;overflow-wrap:anywhere;font-size:.88em;color:#392f88}
+.snippet{margin:23px 0;background:#171922;color:#e5e8fa;border-radius:12px;overflow:hidden;break-inside:avoid}
+.snippethead{display:flex;align-items:center;justify-content:space-between;font:600 11px/1.4 var(--mono);color:#c3baff;border-bottom:1px solid #343646;padding:9px 17px;text-transform:uppercase;letter-spacing:.085em}
+.snippet button{background:#2b2e3c;color:#f3f5ff;font:500 12px/1.4 Arial,sans-serif;padding:5px 10px}
+pre{margin:0;padding:16px 21px 20px;line-height:1.6;overflow:auto}pre code{font-size:14px;color:inherit;background:none;padding:0}
+.tablewrap{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:11px;margin:20px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}td,th{padding:11px 15px;text-align:left;vertical-align:top}th{background:#f3f4f8}td{border-top:1px solid var(--line);color:#373a46}tr{break-inside:avoid}
+blockquote{border-left:3px solid var(--purple);padding-left:20px;margin:20px}
+footer{padding:25px 0 50px;color:#686b74;letter-spacing:.11em;font:11px var(--mono)}
+@media(max-width:850px){header{height:63px;gap:9px;padding:0 3vw}header b{display:none}#menu{display:block;margin-left:auto}#paper{margin-left:0}main{display:block;width:90%}aside{display:none;position:fixed;left:0;top:63px;background:white;width:min(330px,90vw);height:calc(100dvh - 63px);box-shadow:5px 12px 30px #14142828;z-index:4;padding:6px 17px 30px}aside.open{display:block}h2{font-size:24px}article{padding-top:32px}td,th{padding:8px 10px}pre{padding:14px}pre code{font-size:13px}h1+p{font-size:17px}}
+@media print{header,aside,button,.snippethead{display:none}body{font-size:10pt}main{display:block;width:100%}article{break-before:page;border:0;padding:0}article:first-child{break-before:auto}h1{font-size:24pt}h2{font-size:16pt;margin:20px 0 7px;padding-top:12px}h1+p{font-size:11pt}pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}.snippet{background:white;border:1px solid #aaa;color:black}pre code,table{font-size:9pt}.tablewrap{overflow:visible}td,th{padding:6px}.overline{color:#333}}
+</style></head><body><header><a class="brand" href="#guide"><img alt="Titus" src="data:image/webp;base64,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"></a><b>Documentation</b><button id="menu" aria-expanded="false">Sommaire</button><button id="paper">Imprimer</button></header>
+<main><aside id="toc"><a href="#guide" class="chapter">Guide utilisateur</a><a href="#guide1">Premier essai sans installation</a><a href="#guide2">Installation sur Mac ou Linux</a><a href="#guide3">Écrire son premier programme</a><a href="#guide4">Écrire une recherche SQLite paramétrée</a><a href="#guide5">Signer et vérifier avec ML-DSA-65</a><a href="#guide6">Chiffrer et déchiffrer un message</a><a href="#guide7">Retrouver ses clés après fermeture</a><a href="#guide8">Compiler sur macOS ou Linux</a><a href="#guide9">Quel moteur choisir ?</a><a href="#guide10">Diagnostic rapide</a><a href="#publication" class="chapter">Publication GitHub</a><a href="#publication1">Contrôler le contenu</a><a href="#publication2">Créer le dépôt GitHub</a><a href="#publication3">Publier la démo</a><a href="#publication4">Préparer une version GitHub</a><a href="#publication5">Activer PyPI uniquement si souhaité</a><a href="#publication6">Réutiliser l’action</a><a href="#publication7">Avant une annonce publique</a><a href="#validation" class="chapter">Validation locale</a><a href="#validation1">Résultats</a><a href="#validation2">Ce que les contrôles vérifient</a><a href="#validation3">Point de départ et limites</a><a href="#validation4">Reproduire</a><a href="#formats" class="chapter">Formats cryptographiques · EN</a><a href="#manuel" class="chapter">English manual</a><a href="#securite" class="chapter">Security · EN</a></aside><section><article id="guide" lang="fr"><p><strong>Archive du guide 0.2.0</strong> · <a href="TITUS-Boutique.html">Essayer la nouvelle boutique</a> · <a href="docs/GUIDE_FR.md">Lire le guide actuel</a></p><div class="overline">TITUS &nbsp; / &nbsp; v0.2.0</div><h1>Guide utilisateur</h1>
+
+
+<p><a href="#publication">Publier sur GitHub</a> · <a href="#formats">Détails cryptographiques</a> · <a href="#validation">Résultats de validation</a> · <a href="#manuel">Manuel anglais</a></p>
+<h2 id="guide1">1. Premier essai sans installation</h2>
+<p>Ouvrez <code>site/index.html</code> dans un navigateur récent depuis l’archive complète. Trois expériences sont disponibles en français et en anglais.</p>
+<ol>
+<li>Dans <strong>Signature</strong>, comparez deux montants. Observez <code>True</code>, puis <code>False</code>. Rendez les textes identiques. Les deux vérifications deviennent positives.</li>
+<li>Dans <strong>Chiffrement</strong>, saisissez une courte note fictive. Exécutez deux fois. L’extrait chiffré change, le texte déchiffré reste identique.</li>
+<li>Dans <strong>Requête SQL</strong>, cliquez sur <strong>Alice</strong>, puis sur <strong>Tester l’injection</strong>. Le résultat passe d’une ligne à zéro. La requête affichée garde le même <code>?</code>.</li>
+</ol>
+<p><strong>Télécharger</strong> enregistre un programme <code>.titus</code> avec les valeurs choisies. La page effectue les opérations en JavaScript et WebAssembly sur votre appareil. Elle illustre trois programmes prédéfinis. L’interpréteur local accepte vos propres fichiers.</p>
+<h2 id="guide2">2. Installation sur Mac ou Linux</h2>
+<p>Ouvrez le Terminal dans le dossier décompressé qui contient <code>pyproject.toml</code>. Sur Mac, tapez <code>cd </code>, faites glisser le dossier dans le Terminal et validez.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install .
+titus --version
+titus examples/sign.titus
+</code></pre></div>
+<p>Il faut Python 3.11 ou plus récent. Si le Mac utilise une version plus ancienne, installez une version récente de Python puis recréez l’environnement. Après avoir rouvert le Terminal, revenez dans le dossier et lancez <code>source .venv/bin/activate</code>. Pour développer avec les modifications immédiatement visibles, utilisez <code>python -m pip install -e ".[dev]"</code>.</p>
+<p>La démo de signature affiche ce résultat.</p>
+<div class="snippet"><div class="snippethead">Texte</div><pre><code class="language-text">Original order accepted:
+True
+Modified order accepted:
+False
+Private key: &lt;secret&gt;
+</code></pre></div>
+<p>La signature est créée sur les octets exacts du premier message. Remplacez un chiffre, un accent ou un espace dans le second et la vérification doit échouer.</p>
+<h3>Commandes à garder sous la main</h3>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Objectif</th>
+<th>Commande depuis la racine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Interpréter le programme</td>
+<td><code>titus examples/shop.titus</code></td>
+</tr>
+<tr>
+<td>Utiliser le lanceur du dossier source</td>
+<td><code>python3 titus.py examples/sign.titus</code></td>
+</tr>
+<tr>
+<td>Vérifier le sous-ensemble compilable</td>
+<td><code>titus check examples/shop.titus</code></td>
+</tr>
+<tr>
+<td>Compiler et conserver le code C</td>
+<td><code>titus build examples/shop.titus</code></td>
+</tr>
+<tr>
+<td>Choisir le nom de sortie</td>
+<td><code>titusc examples/math.titus -o calcul</code></td>
+</tr>
+<tr>
+<td>Exécuter ce binaire</td>
+<td><code>./calcul</code></td>
+</tr>
+<tr>
+<td>Tester les exemples interprétés</td>
+<td><code>python tools/canary.py</code></td>
+</tr>
+<tr>
+<td>Tester les deux moteurs</td>
+<td><code>python tools/canary.py --native</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="guide3">3. Écrire son premier programme</h2>
+<p>Créez un fichier UTF-8 nommé <code>bonjour.titus</code>. Utilisez des espaces pour l’indentation. Deux espaces par niveau suffisent. Le signe <code>#</code> introduit un commentaire.</p>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">function bienvenue(nom)
+  return "Bonjour {nom}"
+
+noms = ["Alice", "Zoé", "東京"]
+for each nom in noms
+  print bienvenue(nom)
+</code></pre></div>
+<p>Lancez <code>titus bonjour.titus</code>. Chaque nom apparaît sur une ligne. Pour exécuter le même programme sans Python sur une machine compatible, lancez <code>titusc bonjour.titus</code> puis <code>./bonjour</code>.</p>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>À écrire</th>
+<th>Effet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prix = 12</code></td>
+<td>Affecter une valeur</td>
+</tr>
+<tr>
+<td><code>prix == 12</code></td>
+<td>Tester l’égalité</td>
+</tr>
+<tr>
+<td><code>if prix &gt; 10</code> puis <code>else</code></td>
+<td>Choisir le bloc à exécuter</td>
+</tr>
+<tr>
+<td><code>for each i in range(0, 3)</code></td>
+<td>Utiliser successivement 0, 1, 2</td>
+</tr>
+<tr>
+<td><code>noms[0]</code></td>
+<td>Lire le premier élément</td>
+</tr>
+<tr>
+<td><code>append(noms, "Leo")</code></td>
+<td>Ajouter une valeur dans la liste</td>
+</tr>
+<tr>
+<td><code>len(noms)</code>, <code>sum([2, 4])</code></td>
+<td>Compter les éléments, additionner des nombres</td>
+</tr>
+<tr>
+<td><code>"Nom = {nom}"</code></td>
+<td>Insérer la valeur dans un texte</td>
+</tr>
+<tr>
+<td><code>"{{nom}}"</code>, <code>"Il dit ""oui"""</code></td>
+<td>Afficher des accolades ou des guillemets</td>
+</tr>
+<tr>
+<td><code>and</code>, <code>or</code>, <code>not</code></td>
+<td>Combiner des conditions</td>
+</tr>
+</tbody>
+</table></div>
+<p>Les noms de variables utilisent les lettres ASCII, les chiffres et le caractère <code>_</code>. Le premier caractère doit être une lettre ou <code>_</code>. Les chaînes de texte acceptent les caractères Unicode. Une interpolation contient un nom ou un chemin de champs. Pour afficher un calcul, stockez d’abord son résultat dans une variable.</p>
+<h3>Types et enregistrements</h3>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">type Produit
+  nom: text
+  quantite: number
+  actif: bool
+
+article = Produit("Café", 2, true)
+if article.actif
+  article.quantite = article.quantite + 3
+  print "{article.nom} × {article.quantite}"
+</code></pre></div>
+<p>Le résultat est <code>Café × 5</code>. Les champs suivent l’ordre de déclaration. Un type peut référencer un type déjà déclaré, comme dans <code>examples/users.titus</code>. Deux variables qui désignent le même enregistrement ou la même liste voient les mêmes modifications.</p>
+<h2 id="guide4">4. Écrire une recherche SQLite paramétrée</h2>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">allow database ":memory:"
+db = database(":memory:")
+
+db sql
+  CREATE TABLE clients (nom TEXT NOT NULL, age INTEGER NOT NULL)
+db sql
+  INSERT INTO clients VALUES ('Alice', 34), ('Bob', 15)
+
+minimum = 18
+adultes = db sql
+  SELECT nom, age FROM clients WHERE age &gt;= {minimum}
+
+for each personne in adultes
+  print "{personne.nom} a {personne.age} ans"
+</code></pre></div>
+<p>SQLite reçoit une requête avec le marqueur <code>?</code> et la valeur <code>18</code> séparément. Le résultat est <code>Alice a 34 ans</code>. Pour un nom contenant une apostrophe, utilisez aussi <code>WHERE nom = {nomRecherche}</code>. Laissez les accolades hors des guillemets SQL. La valeur fournie reste une donnée. Les noms des tables et colonnes font partie du programme.</p>
+<p>Le compilateur prépare un schéma temporaire avec les déclarations <code>CREATE TABLE</code> et vérifie les noms de colonnes. Si la structure réelle des résultats change, le binaire peut s’arrêter à l’exécution. Les résultats natifs acceptent jusqu’à 64 colonnes simples <code>TEXT</code>, <code>INTEGER</code> ou <code>INT</code> avec des noms distincts. Un résultat <code>NULL</code> provoque une erreur. Les valeurs entières sont transmises comme entiers. Les fractions de l’interpréteur sont converties en nombres flottants pour SQLite.</p>
+<h3>Conserver les lignes sur disque</h3>
+<p>Remplacez <code>":memory:"</code> aux deux endroits par un nom comme <code>"clients.db"</code> et utilisez <code>CREATE TABLE IF NOT EXISTS</code> pour rouvrir une table existante. Les requêtes d’insertion seront rejouées à chaque exécution. Prévoyez une contrainte d’unicité si nécessaire. Chaque instruction réussie est validée séparément. Les blocs SQL acceptent une seule instruction de type <code>CREATE TABLE</code>, <code>DROP TABLE</code>, <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code> ou <code>DELETE</code>. Les exemples livrés utilisent des bases en mémoire.</p>
+<p><strong>Portée du contrôle.</strong> La liaison des valeurs réduit le risque d’injection SQL à cet endroit. La logique de la requête et les droits des utilisateurs restent à définir dans l’application. Un programme qui demande de supprimer une table autorisée peut la supprimer.</p>
+<h2 id="guide5">5. Signer et vérifier avec ML-DSA-65</h2>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">identite = signing_keys()
+ordre = "Payer 10 euros à Alice"
+preuve = sign(ordre, identite.private)
+print verify(ordre, preuve, identite.public)
+print verify("Payer 1000 euros à Alice", preuve, identite.public)
+print identite.private
+</code></pre></div>
+<p>La clé publique et la signature sont des chaînes hexadécimales partageables. L’objet privé reste opaque dans TITUS. La signature vérifie le contenu avec la clé fournie. Pour savoir qui l’a signé, il faut avoir validé l’identité associée à cette clé. Pour une opération financière réelle, il faudrait également gérer l’autorisation, la date d’expiration et les rejouements.</p>
+<h2 id="guide6">6. Chiffrer et déchiffrer un message</h2>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">destinataire = encryption_keys()
+message = "Rendez-vous à 18 h"
+enveloppe = encrypt(message, destinataire.public)
+print decrypt(enveloppe, destinataire.private)
+</code></pre></div>
+<p>ML-KEM-768 établit un secret partagé. HKDF-SHA-256 en dérive une clé de 256 bits. AES-256-GCM protège le contenu et vérifie son intégrité. La chaîne retournée commence par <code>titus1.</code>. Une mauvaise clé ou une enveloppe modifiée provoque <code>decryption failed</code>. Les clés de chiffrement et de signature ont des usages distincts. Le chiffrement seul ne prouve pas l’identité de l’expéditeur.</p>
+<h3>Réunir les trois opérations dans une commande</h3>
+<p>Lancez <code>titus examples/orders.titus</code>. Le programme chiffre une commande fictive, signe l’enveloppe chiffrée, puis enregistre l’enveloppe et la signature dans SQLite avec des paramètres. Il relit la ligne 42 et vérifie la signature avant de déchiffrer. La dernière vérification simule la modification de l’enveloppe.</p>
+<div class="snippet"><div class="snippethead">Texte</div><pre><code class="language-text">Order 42 / 2 notebooks
+Modified envelope accepted:
+False
+</code></pre></div>
+<p>Ce scénario concentre les trois fonctions principales de TITUS dans un fichier. Le numéro de commande reste lisible par SQLite. La protection des autres métadonnées et la conservation des identités dépendent de l’application.</p>
+<h2 id="guide7">7. Retrouver ses clés après fermeture</h2>
+<p>Chaque exécution de <code>signing_keys()</code> ou <code>encryption_keys()</code> crée une nouvelle paire. Les exemples suivants permettent de retrouver les deux paires dans un processus différent. Utilisez un dossier d’essai privé.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">essai="$(mktemp -d)"
+cp examples/save.titus examples/load.titus "$essai/"
+export TITUS_KEY_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+titus "$essai/save.titus"
+titus "$essai/load.titus"
+</code></pre></div>
+<p>Le premier programme crée <code>identity.pem</code> et <code>recipient.pem</code> à côté de la source. Le second doit afficher <code>True</code>. Une seconde tentative d’écriture au même endroit est refusée. Si vous avez OpenSSL 3.5+ et le compilateur, lancez aussi <code>titusc "$essai/load.titus"</code> puis <code>"$essai/load"</code> dans le même Terminal.</p>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fonction</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>allow key "identity.pem"</code></td>
+<td>Autoriser exactement ce fichier local</td>
+</tr>
+<tr>
+<td><code>save_key("identity.pem", identite.private)</code></td>
+<td>Créer un nouveau fichier PKCS#8 chiffré</td>
+</tr>
+<tr>
+<td><code>load_signing_keys("identity.pem")</code></td>
+<td>Recharger une paire ML-DSA-65</td>
+</tr>
+<tr>
+<td><code>load_encryption_keys("recipient.pem")</code></td>
+<td>Recharger une paire ML-KEM-768</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Le secret d’essai disparaît à la fermeture du Terminal.</strong> Pour conserver des clés réelles entre sessions, créez un secret aléatoire de 32 octets dans un gestionnaire de secrets, injectez sa représentation hexadécimale minuscule de 64 caractères à chaque lancement et sauvegardez les fichiers chiffrés séparément. Une valeur courte ou un mot de passe humain ne convient pas. La perte du secret rend les fichiers inaccessibles. Évitez les clés réelles pendant cette phase expérimentale.</p>
+<p>Les fichiers sont créés avec des droits au plus égaux à <code>0600</code>. La lecture refuse les fichiers accessibles au groupe ou aux autres comptes, les liens, le mauvais propriétaire et le mauvais type de clé. Protégez aussi le répertoire. Utilisez <code>unset TITUS_KEY_PASSWORD</code> à la fin de l’essai. Les fichiers chiffrés restent dans le dossier temporaire.</p>
+<h2 id="guide8">8. Compiler sur macOS ou Linux</h2>
+<p>Le compilateur produit un fichier C puis un exécutable. Les chemins des bases et des clés sont résolus depuis le dossier de la source au moment de la compilation. Après un déplacement, recompilez sur la machine cible. Le binaire dépend des bibliothèques liées sur cette machine.</p>
+<p>Sur Mac, installez les outils de développement d’Apple si <code>cc --version</code> échoue. Avec Homebrew, indiquez explicitement le chemin d’OpenSSL pour éviter une autre bibliothèque système.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">brew install openssl@3 sqlite
+export CPPFLAGS="-I$(brew --prefix openssl@3)/include -I$(brew --prefix sqlite)/include"
+export LDFLAGS="-L$(brew --prefix openssl@3)/lib -L$(brew --prefix sqlite)/lib"
+"$(brew --prefix openssl@3)/bin/openssl" version
+titusc examples/sign.titus
+./examples/sign
+</code></pre></div>
+<p>Sur Debian 13, les paquets utiles sont <code>build-essential</code>, <code>libsqlite3-dev</code> et <code>libssl-dev</code>. Vérifiez la version avec <code>openssl version</code>. Les opérations post-quantiques natives nécessitent OpenSSL 3.5 ou supérieur avec les algorithmes activés. Si le système reste en 3.0, les exemples non cryptographiques restent compilables. Le paquet Python peut utiliser sa propre version d’OpenSSL.</p>
+<h2 id="guide9">9. Quel moteur choisir ?</h2>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fonction</th>
+<th>Interpréteur</th>
+<th>Compilateur</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entiers, conditions, boucles, listes, types</td>
+<td>Oui</td>
+<td>Oui, types fixes et listes homogènes</td>
+</tr>
+<tr>
+<td>Décimaux, division, <code>number</code></td>
+<td>Oui</td>
+<td>Non</td>
+</tr>
+<tr>
+<td>Fonctions reçues en argument</td>
+<td>Oui</td>
+<td>Appels directs uniquement</td>
+</tr>
+<tr>
+<td><code>try/catch</code>, <code>read_lines</code> et <code>allow read</code></td>
+<td>Oui</td>
+<td>Non</td>
+</tr>
+<tr>
+<td><code>secret</code>, <code>sum</code> et interpolation</td>
+<td>Oui</td>
+<td>Oui, nombres entiers pour <code>sum</code></td>
+</tr>
+<tr>
+<td>SQL paramétré</td>
+<td>Oui</td>
+<td>Oui, contrôle du schéma et des colonnes</td>
+</tr>
+<tr>
+<td>Signatures, chiffrement et clés persistantes</td>
+<td>Oui</td>
+<td>Oui avec OpenSSL 3.5+ et POSIX pour les fichiers</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pour une fonction compilable, passez les données en paramètres, terminez par <code>return</code> et appelez-la au moins une fois dans la source. Le compilateur spécialise les fonctions selon leurs appels. L’interpréteur convient aux essais dynamiques. Un exemple avec gestion des erreurs suit.</p>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">try
+  lignes = read_lines("absent.txt")
+catch erreur
+  print "Lecture interrompue — {erreur}"
+</code></pre></div>
+<p>Le programme intercepte le refus de lecture. Pour autoriser un fichier précis, placez <code>allow read "notes.txt"</code> au premier niveau puis utilisez <code>read_lines("notes.txt")</code>. Les permissions sont écrites dans le programme lui-même. Examinez la source entière avant de lancer un fichier reçu d’un tiers.</p>
+<h2 id="guide10">10. Diagnostic rapide</h2>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Message ou symptôme</th>
+<th>Vérification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>titus: command not found</code></td>
+<td>Réactivez <code>.venv</code> puis lancez <code>python -m titus --version</code>.</td>
+</tr>
+<tr>
+<td>Module <code>cryptography</code> absent</td>
+<td>Vérifiez l’environnement avec <code>python -m pip show cryptography</code> et réinstallez le projet.</td>
+</tr>
+<tr>
+<td><code>permission denied</code></td>
+<td>Comparez le nom, le type d’autorisation et le dossier de la source.</td>
+</tr>
+<tr>
+<td><code>cannot load encrypted key</code></td>
+<td>Vérifiez le secret, le fichier, le propriétaire, les droits et la famille de clé.</td>
+</tr>
+<tr>
+<td><code>key file already exists</code></td>
+<td>Conservez l’ancienne clé. Utilisez un autre nom pour une nouvelle identité.</td>
+</tr>
+<tr>
+<td><code>SQL result schema changed</code></td>
+<td>Comparez la structure de la base réelle aux colonnes attendues par la source.</td>
+</tr>
+<tr>
+<td><code>C build failed</code></td>
+<td>Vérifiez <code>cc</code>, les en-têtes et les options de liaison.</td>
+</tr>
+<tr>
+<td>Résultat local différent de l’exécutable</td>
+<td>Vérifiez la version installée, les chemins intégrés et la date de recompilation.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pour rapporter un problème, fournissez la version, le moteur, le système et un exemple minimal avec des données fictives. Les contrôles disponibles sont décrits dans <a href="#validation">le rapport de validation</a>.</p>
+</article><article id="publication" lang="fr"><div class="overline">TITUS &nbsp; / &nbsp; v0.2.0</div><h1>Publier TITUS soi-même</h1>
+<p>Le projet fonctionne localement avant toute mise en ligne. GitHub héberge le code. GitHub Pages peut héberger la démonstration. La distribution sur PyPI est une étape facultative indépendante.</p>
+<h2 id="publication1">1. Contrôler le contenu</h2>
+<p>Décompressez l’archive et ouvrez un Terminal dans le dossier <code>TITUS</code>. Le fichier <code>pyproject.toml</code>, le dossier <code>titus/</code> et le dossier masqué <code>.github/</code> se trouvent au même niveau. Sur Mac, utilisez <strong>Commande + Maj + .</strong> pour afficher les fichiers masqués dans le Finder.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">ls -la
+ls -la .github/workflows
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+python tools/canary.py
+</code></pre></div>
+<p>Pour une vérification native complète, installez les prérequis du <a href="#guide">guide</a> et exécutez <code>python tools/canary.py --native</code> puis <code>make test</code>. La page fournie dans <code>site/index.html</code> fonctionne dès la décompression. Son contenu est régénéré sur GitHub depuis <code>playground/</code>.</p>
+<h2 id="publication2">2. Créer le dépôt GitHub</h2>
+<ol>
+<li>Connectez-vous à GitHub et choisissez <strong>New repository</strong>.</li>
+<li>Choisissez un dépôt vide, par exemple <code>TITUS</code>. Sélectionnez vous-même sa visibilité. Le README, la licence MIT et le fichier <code>.gitignore</code> sont déjà inclus.</li>
+<li>Depuis le dossier décompressé, exécutez les commandes suivantes. Remplacez <code>VOTRE_COMPTE</code> par votre identifiant et adaptez le nom du dépôt si nécessaire.</li>
+</ol>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">git init -b main
+git add .
+git status --short
+git diff --cached --stat
+git ls-files .github action.yml pyproject.toml
+</code></pre></div>
+<p>Vérifiez la liste avant le premier envoi. Le dossier <code>.github</code> et ses quatre workflows doivent apparaître. Les fichiers <code>.pem</code>, <code>.env</code>, les bases locales, <code>.venv/</code>, <code>node_modules/</code>, <code>dist/</code> et <code>site/</code> sont exclus par <code>.gitignore</code>. Le dernier dossier contient la démo générée, disponible après reconstruction. Si vous avez ajouté des fichiers personnels, relisez-les avant de valider.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">git commit -m "Release TITUS 0.2.0"
+git remote add origin https://github.com/VOTRE_COMPTE/TITUS.git
+git push -u origin main
+</code></pre></div>
+<p>Ouvrez <strong>Actions → TITUS CI</strong>. La validation teste plusieurs versions de Python, les programmes natifs dans Debian 13, l’installation des paquets, la démo et l’action locale. Si l’organisation limite les actions tierces, vérifiez les autorisations du dépôt. Le premier envoi ne publie aucun paquet sur PyPI.</p>
+<h3>Présentation suggérée pour GitHub</h3>
+<p><strong>Description anglaise</strong></p>
+<blockquote>
+<p>A readable programming language with parameterized SQLite queries, ML-DSA signatures and ML-KEM encryption. Run it in Python or compile it to native code.</p>
+</blockquote>
+<p><strong>Sujets</strong></p>
+<p><code>programming-language</code> · <code>interpreter</code> · <code>compiler</code> · <code>sqlite</code> · <code>post-quantum-cryptography</code> · <code>ml-dsa</code> · <code>ml-kem</code> · <code>python</code> · <code>c11</code></p>
+<p>Le logo d’origine est dans <code>assets/titus.webp</code>. Après le déploiement, ajoutez l’URL de la démo dans le champ <strong>Website</strong> du dépôt.</p>
+<h2 id="publication3">3. Publier la démo</h2>
+<ol>
+<li>Dans <strong>Settings → Pages</strong>, choisissez <strong>GitHub Actions</strong> comme source.</li>
+<li>Dans <strong>Actions → Deploy TITUS Playground</strong>, choisissez <strong>Run workflow</strong> sur <code>main</code>.</li>
+<li>Attendez la validation du navigateur puis le déploiement. Copiez l’URL renvoyée par GitHub Pages. Pour un dépôt projet classique, elle suit généralement la forme <code>https://VOTRE_COMPTE.github.io/TITUS/</code>.</li>
+<li>Si vous souhaitez les mises à jour automatiques, créez la variable de dépôt <code>TITUS_PAGES</code> avec la valeur <code>true</code> dans <strong>Settings → Secrets and variables → Actions → Variables</strong>. Les modifications de la démo et de ses ressources sur <code>main</code> relanceront alors le déploiement.</li>
+</ol>
+<p>Pour reconstruire la page sur votre machine avec Node.js 22 ou plus récent, lancez <code>make demo</code>. L’application générée embarque ses dépendances et les mentions de licence. Seul le contenu de <code>site/</code> est déployé. Aucun serveur Python, jeton ou clé privée n’est nécessaire.</p>
+<h2 id="publication4">4. Préparer une version GitHub</h2>
+<p>Le numéro de la distribution Python se trouve dans <code>titus/_version.py</code>. Après validation, créez une version dans <strong>Releases → Draft a new release</strong> avec le tag <code>v0.2.0</code> sur le commit testé. Pour proposer les paquets en téléchargement sur GitHub, récupérez l’artefact <code>titus-python</code> du workflow ou créez-le avec <code>make package</code>, puis joignez les deux fichiers de <code>dist/</code> à la release.</p>
+<p>À chaque nouvelle version, harmonisez le numéro Python, la documentation et les métadonnées de la démo. Mettez à jour le journal des modifications. Une version déjà distribuée doit garder le même contenu.</p>
+<h2 id="publication5">5. Activer PyPI uniquement si souhaité</h2>
+<p>L’identifiant proposé est <code>titus-lang</code>. Les commandes publiques sont <code>titus</code> et <code>titusc</code>. La disponibilité du nom sur PyPI n’est ni réservée ni garantie. Vérifiez le nom et les droits avant d’activer la publication. Installez depuis votre propre dossier jusqu’à ce que votre version soit publiée.</p>
+<ol>
+<li>Vérifiez que vous avez les droits pour publier le code, la marque et le visuel sous les conditions choisies. Confirmez le nom d’auteur et la licence dans <code>LICENSE</code> et <code>pyproject.toml</code>.</li>
+<li>Créez l’environnement GitHub <code>pypi</code>. Ajoutez un contrôle d’approbation si votre plan le permet.</li>
+<li>Déclarez le <strong>Trusted Publisher</strong> sur PyPI avec le compte ou l’organisation propriétaire, le nom exact du dépôt, le workflow <code>publish.yml</code> et l’environnement <code>pypi</code>. Pour un nouveau paquet, utilisez un éditeur en attente.</li>
+<li>Créez la variable de dépôt <code>TITUS_PUBLISH_PYPI</code> avec la valeur <code>true</code> <strong>avant</strong> de publier la release définitive. Une préversion est ignorée. Si vous souhaitez uniquement publier sur GitHub, laissez cette variable absente.</li>
+<li>Le workflow rejoue les contrôles, compare le tag aux deux fichiers produits puis utilise l’identité temporaire GitHub OIDC. Il ne demande aucun jeton PyPI dans le dépôt. Consultez le résultat dans <strong>Actions</strong>.</li>
+</ol>
+<h2 id="publication6">6. Réutiliser l’action</h2>
+<p>Le fichier <code>action.yml</code> de la racine fournit une action composite. Elle installe TITUS dans un environnement temporaire et lance <code>titus check</code> sur une source de confiance. La CI du dépôt l’utilise déjà.</p>
+<div class="snippet"><div class="snippethead">YAML</div><pre><code class="language-yaml">steps:
+  - uses: actions/checkout@v6
+    with:
+      persist-credentials: false
+  - uses: ./
+    with:
+      source: examples/shop.titus
+</code></pre></div>
+<p>Dans un autre dépôt, remplacez <code>./</code> par la référence de votre dépôt TITUS et un identifiant de commit vérifié. Choisissez un runner Linux. La vérification analyse le sous-ensemble natif et le schéma SQLite sans lancer le programme.</p>
+<h2 id="publication7">7. Avant une annonce publique</h2>
+<p>Ouvrez une fenêtre privée, suivez le README depuis un clone vierge, téléchargez un exemple de la démo puis lancez-le. Vérifiez les liens et activez le signalement privé des vulnérabilités si disponible. Présentez TITUS comme une version expérimentale. Les standards concernent les algorithmes utilisés. Une certification du langage et un audit externe restent des démarches distinctes.</p>
+<p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages" rel="noopener noreferrer">Documentation GitHub Pages</a> · <a href="https://packaging.python.org/en/latest/guides/publishing-package-distribution-releases-using-github-actions-ci-cd-workflows/" rel="noopener noreferrer">Guide PyPA</a> · <a href="https://docs.pypi.org/trusted-publishers/" rel="noopener noreferrer">PyPI Trusted Publishers</a></p>
+</article><article id="validation" lang="fr"><div class="overline">TITUS &nbsp; / &nbsp; v0.2.0</div><h1>TITUS 0.2.0 • Rapport de validation locale</h1>
+<p><strong>26 décembre 2026</strong> · Linux x86-64, Debian 13 · GCC 14.2.0 · OpenSSL système 3.5.10</p>
+<h2 id="validation1">Résultats</h2>
+<p>Chaque ligne indique un passage distinct. Les mêmes 69 tests sont rejoués dans plusieurs configurations. Les chiffres ne s’additionnent pas pour obtenir un nombre de tests différents.</p>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Contrôle</th>
+<th>Résultat observé</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python 3.12.16 avec cryptography 50.0.0</td>
+<td>69 tests réussis, aucune omission</td>
+</tr>
+<tr>
+<td>Python 3.13.5 avec cryptography 51.0.1</td>
+<td>69 tests réussis, aucune omission</td>
+</tr>
+<tr>
+<td>GCC avec AddressSanitizer et UndefinedBehaviorSanitizer</td>
+<td>69 tests réussis, détection des fuites désactivée localement</td>
+</tr>
+<tr>
+<td>Exemples en processus séparés</td>
+<td>10 interprétés et 9 compilés réussis</td>
+</tr>
+<tr>
+<td>Documentation</td>
+<td>Les 12 blocs TITUS des deux manuels et du README ont été exécutés</td>
+</tr>
+<tr>
+<td>Démo en français et anglais</td>
+<td>Chromium 158, formats 1440 × 940 et 375 × 812, trois scénarios et aucune requête HTTP observée depuis la page</td>
+</tr>
+<tr>
+<td>Exports de la démo</td>
+<td>5 téléchargements par format, relus, compilés et exécutés. Comparaison des résultats déterministes et des textes déchiffrés</td>
+</tr>
+<tr>
+<td>Paquets Python</td>
+<td>Wheel et archive source validés avec Twine, installation en environnements vierges et commandes testées hors du dépôt</td>
+</tr>
+<tr>
+<td>Fichiers GitHub</td>
+<td>Quatre workflows soumis à actionlint 1.7.12. Exécution hébergée à confirmer après publication du dépôt</td>
+</tr>
+<tr>
+<td>Style Python</td>
+<td>Contrôle Ruff et vérification du formatage</td>
+</tr>
+</tbody>
+</table></div>
+<p>Le programme <code>demo.titus</code> utilise <code>try/catch</code>. Il est donc réservé à l’interpréteur. Les neuf autres exemples passent dans les deux moteurs.</p>
+<h2 id="validation2">Ce que les contrôles vérifient</h2>
+<ul>
+<li>La signature valide passe. Le message modifié, une autre clé publique et une signature mal formée sont refusés.</li>
+<li>Les deux moteurs savent relire les clés chiffrées créées par l’autre. Ils échangent des signatures et des enveloppes dans les deux sens, y compris pour un message multilingue.</li>
+<li>Un mauvais destinataire, un contenu modifié, une famille de clés incorrecte, un mauvais secret de fichier ou un lien symbolique entraînent un échec. La sauvegarde refuse d’écraser un fichier existant.</li>
+<li>Le programme SQL rejoue la recherche fournie. Une recherche normale retrouve Alice. La saisie ressemblant à une condition SQL ne renvoie aucune ligne. Les tests couvrent les apostrophes, les grands entiers, les paramètres incorrects, les colonnes inconnues et certaines différences de schéma.</li>
+<li>Les parcours de listes, alias, enregistrements, récursion, débordements, permissions, erreurs et court-circuit logique ont des contrôles dédiés.</li>
+<li>Le scénario <code>orders.titus</code> teste ensemble signature, chiffrement et SQLite. La vérification a lieu avant la lecture du contenu.</li>
+</ul>
+<h2 id="validation3">Point de départ et limites</h2>
+<p>Le projet fourni comportait 7 tests d’interpréteur et 30 exécutions de tests du compilateur, dont des cas répétés par héritage. Lors de la première exécution, 11 résultats ont échoué car LeakSanitizer ne pouvait pas démarrer sous le mécanisme de traçage de l’environnement local. En laissant ASan et UBSan actifs et en désactivant la seule détection des fuites, les 30 exécutions initiales ont réussi. Les cas communs ont ensuite été regroupés dans la suite TITUS.</p>
+<p>La version native vérifie également à la sortie normale que son compteur d’objets TITUS est revenu à zéro. Ce compteur ne couvre pas toutes les allocations des bibliothèques. LeakSanitizer reste activé dans le workflow natif GitHub pour un contrôle sur un autre système.</p>
+<p>Les tests locaux ne valident pas macOS, Safari, un appareil physique, Windows, les versions Python supplémentaires de la matrice hébergée, un déploiement GitHub Pages ou la publication sur PyPI. Aucun audit de sécurité externe ou certificat de conformité n’est fourni. Le format d’enveloppe TITUS est expérimental.</p>
+<h2 id="validation4">Reproduire</h2>
+<p>Après l’installation des bibliothèques de développement SQLite et OpenSSL 3.5+, depuis la racine du dépôt, utilisez les commandes suivantes.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev,browser]"
+make lint
+make test
+make native
+make sanitize
+python -m playwright install chromium
+make browser
+python tools/browser_canary.py --native
+make package
+python tools/check_package.py --native
+</code></pre></div>
+<p><code>make browser</code> demande aussi Node.js 22+ et npm. <code>make sanitize</code> conserve le réglage de détection des fuites du système. La reproduction exacte du passage local limité s’obtient avec <code>ASAN_OPTIONS=detect_leaks=0 make sanitize</code>. Réservez ce réglage aux environnements où LeakSanitizer ne peut pas fonctionner.</p>
+</article><article id="formats" lang="en"><div class="overline">TITUS &nbsp; / &nbsp; v0.2.0</div><h1>TITUS cryptographic formats • version 1</h1>
+<p>This note specifies interoperability between TITUS engines. The envelope is an experimental project format. It has not been independently reviewed. Native operations delegate to OpenSSL EVP. The interpreter uses PyCA cryptography. No private-key arithmetic is implemented by TITUS.</p>
+<h2 id="formats1">Text and public keys</h2>
+<p>Messages are UTF-8 bytes with no implicit Unicode normalization. The maximum message length for these operations is 16 MiB. Public keys and signatures use lowercase hexadecimal encoding, with no separators. Invalid public data or signatures of the wrong length cause verification to return <code>False</code>. Incorrect argument types can raise a language error.</p>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Representation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ML-DSA-65 public key</td>
+<td>1,952 raw bytes</td>
+</tr>
+<tr>
+<td>ML-DSA-65 signature</td>
+<td>3,309 bytes, pure mode with empty context</td>
+</tr>
+<tr>
+<td>ML-KEM-768 public key</td>
+<td>1,184 raw bytes</td>
+</tr>
+<tr>
+<td>Private key</td>
+<td>Opaque local object. Only encrypted file export is supported.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="formats2">Envelope</h2>
+<p><code>encrypt(message, recipient.public)</code> returns the literal ASCII prefix <code>titus1.</code> followed by lowercase hexadecimal of the concatenation below. Offsets refer to decoded bytes.</p>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1,088 bytes</td>
+<td>Fresh ML-KEM-768 encapsulation</td>
+</tr>
+<tr>
+<td>1,088</td>
+<td>12 bytes</td>
+<td>Random AES-GCM nonce</td>
+</tr>
+<tr>
+<td>1,100</td>
+<td>Message byte length</td>
+<td>AES-256-GCM ciphertext</td>
+</tr>
+<tr>
+<td>End minus 16</td>
+<td>16 bytes</td>
+<td>Authentication tag</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each envelope uses a new encapsulation. The 32-byte shared secret feeds HKDF-SHA-256 with the default all-zero salt, 32 bytes of output and the following ASCII info string.</p>
+<div class="snippet"><div class="snippethead">Texte</div><pre><code class="language-text">TITUS/1:ML-KEM-768+HKDF-SHA256+AES-256-GCM
+</code></pre></div>
+<p>The same string followed by the raw encapsulation forms the associated data. An invalid version, length, encoding, recipient or tag results in <code>decryption failed</code>. Applications must not consume unverified plaintext. The envelope has no sender identity, expiration, key directory, forward secrecy or replay policy. Verify recipient public keys through an authenticated channel.</p>
+<h2 id="formats3">Private key files</h2>
+<p>Both engines write encrypted PKCS#8 PEM. The native engine selects the provider's seed-only PKCS#8 representation for compatibility with the interpreter. OpenSSL writes a password-encrypted container with AES-256-CBC. PyCA uses <code>BestAvailableEncryption</code>. The encryption settings of the underlying libraries may evolve. This is a local storage feature with a high-entropy secret. Applications remain responsible for authenticating stored keys.</p>
+<p>Set <code>TITUS_KEY_PASSWORD</code> to the lowercase hex representation of 32 independently random bytes. The 64 ASCII characters serve as the container password. The runtime checks the syntax. It cannot measure the entropy. Supply it with a secret manager. Avoid human phrases, source files, command arguments and logs. A process with access to the environment can read the value. Losing it can make the corresponding data unrecoverable.</p>
+<p>Use a protected directory and an explicit <code>allow key "identity.pem"</code>. Local ASCII basenames can contain letters, digits, dot, underscore and hyphen, ending in <code>.pem</code>. A leading dot or directory component is forbidden. Files use exclusive creation with mode <code>0600</code> and no symlink following. Loading checks ownership, permissions, regular-file status, a single hard link, the encryption header, a 64 KiB size ceiling and the key family. Only open files from trusted sources. Protect the file's integrity and check the expected public identity when restoring.</p>
+<p>For rotation, create a new filename and key pair, authenticate and distribute the new public key, then verify that both required recovery paths work before retiring older material. Preserve older decryption keys securely while any retained message needs them. Redaction protects routine display only. TITUS does not promise zeroization of all temporary storage.</p>
+<h2 id="formats4">References</h2>
+<ul>
+<li><a href="https://csrc.nist.gov/pubs/fips/204/final" rel="noopener noreferrer">NIST FIPS 204, ML-DSA</a></li>
+<li><a href="https://csrc.nist.gov/pubs/fips/203/final" rel="noopener noreferrer">NIST FIPS 203, ML-KEM</a></li>
+<li><a href="https://cryptography.io/en/stable/hazmat/primitives/asymmetric/mldsa/" rel="noopener noreferrer">PyCA ML-DSA</a> and <a href="https://cryptography.io/en/stable/hazmat/primitives/asymmetric/mlkem/" rel="noopener noreferrer">PyCA ML-KEM</a></li>
+<li><a href="https://cryptography.io/en/stable/hazmat/primitives/aead/" rel="noopener noreferrer">PyCA AES-GCM</a> and <a href="https://cryptography.io/en/stable/hazmat/primitives/key-derivation-functions/" rel="noopener noreferrer">HKDF</a></li>
+<li><a href="https://docs.openssl.org/3.5/man7/EVP_PKEY-ML-DSA/" rel="noopener noreferrer">OpenSSL ML-DSA keys</a> and <a href="https://docs.openssl.org/3.5/man7/EVP_PKEY-ML-KEM/" rel="noopener noreferrer">ML-KEM keys</a></li>
+</ul>
+</article><article id="manuel" lang="en"><div class="overline">TITUS &nbsp; / &nbsp; v0.2.0</div><h1>TITUS 0.2 • User manual</h1>
+<p><a href="#guide">Start in French</a> · Project overview · <a href="#securite">Security</a></p>
+<h2 id="manuel1">1. Run a trusted file</h2>
+<p>Use Python 3.11+ and a recent binary distribution of <code>cryptography</code>. From the directory containing <code>pyproject.toml</code>, create a virtual environment and install the project.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+titus --version
+titus examples/math.titus
+</code></pre></div>
+<p>The example prints a total of 55, Fibonacci number 6765 and <code>ok</code>. Both <code>python -m titus run file.titus</code> and <code>titus file.titus</code> start the interpreter. In a checkout, <code>python3 titus.py examples/sign.titus</code> also works after installing the dependencies.</p>
+<h2 id="manuel2">2. Expressions and flow</h2>
+<p>Save UTF-8 files with a <code>.titus</code> extension. Use spaces, two per level by convention. A line beginning with <code>#</code> is a comment. Names use ASCII letters, digits and underscores and cannot start with a digit. Text can contain any ordinary Unicode characters. Double a quote inside a string to insert it. Double braces for literal braces.</p>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">function double(n)
+  return n * 2
+
+prices = [3, 5, 7]
+append(prices, 8)
+total = sum(prices)
+print "Total = {total}"
+for each price in prices
+  if price &gt;= 5
+    print double(price)
+  else
+    print "Small"
+</code></pre></div>
+<ul>
+<li>Assignment uses <code>=</code>. Equality uses <code>==</code>. Other comparisons are <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code>.</li>
+<li>From lowest to highest precedence, use <code>or</code>, <code>and</code>, comparisons, <code>+ -</code>, <code>* /</code>, then unary <code>not</code> and <code>-</code>. Use parentheses for grouping. Logical operators short-circuit.</li>
+<li><code>range(start, end)</code> excludes the end. Lists are zero-indexed. Negative indexes are rejected.</li>
+<li><code>true</code> and <code>false</code> display as <code>True</code> and <code>False</code>. Text concatenation uses <code>+</code>.</li>
+<li><code>print "{user.name}"</code> accepts names and field paths. Store a calculation or an indexed value in a variable before interpolating it.</li>
+</ul>
+<h2 id="manuel3">3. Data and functions</h2>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">type Item
+  title: text
+  count: number
+  tags: list of text
+
+function restock(item, amount)
+  item.count = item.count + amount
+  return item.count
+
+book = Item("Notebook", 2, ["blue"])
+print restock(book, 3)
+print "{book.title} × {book.count}"
+</code></pre></div>
+<p>Fields are positional at construction. Declare referenced record types earlier. Lists and records share updates through aliases. For portable code, use homogeneous lists and pass any external values to functions explicitly. End a native function with a return value. The compiler specializes each function for the types used at call sites. Every native function needs a call site.</p>
+<h2 id="manuel4">4. SQLite</h2>
+<p>Declare a file with <code>allow database "orders.db"</code> or start with <code>allow database ":memory:"</code>. A relative path is resolved from the source directory. Use a single indented SQLite statement after <code>db sql</code>. For a result, use <code>rows = db sql</code> or <code>return db sql</code> and put the statement on the following lines.</p>
+<p>shop.titus shows a complete example. A reference such as <code>{item.title}</code> binds a value. Keep it outside SQL quotes. Table and column names are fixed in the source. Raw placeholders, multiple statements and parameter references inside SQL quotes are rejected. Supported statement families are <code>CREATE TABLE</code> with explicit columns, <code>DROP TABLE</code>, <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code> and <code>DELETE</code>. Use simple queries and unique result column names.</p>
+<p>The compiler builds a schema in memory from the program's table declarations. All database handles share this compile-time model. Runtime schema drift can still cause an error. For a persistent database, use <code>CREATE TABLE IF NOT EXISTS</code> when appropriate. Each successful statement is committed separately. Multi-statement transactions are outside this release.</p>
+<h2 id="manuel5">5. Built-ins</h2>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Expression</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>print value</code> or <code>print(a, b)</code></td>
+<td>Write a line</td>
+</tr>
+<tr>
+<td><code>len(value)</code></td>
+<td>List length or number of Unicode code points in text</td>
+</tr>
+<tr>
+<td><code>append(items, value)</code></td>
+<td>Update a list in place</td>
+</tr>
+<tr>
+<td><code>sum(items)</code></td>
+<td>Sum numeric items with overflow checks in native code</td>
+</tr>
+<tr>
+<td><code>text(value)</code>, <code>number(text)</code></td>
+<td>Display text or parse a decimal</td>
+</tr>
+<tr>
+<td><code>read_lines(path)</code></td>
+<td>Read UTF-8 lines with <code>allow read</code></td>
+</tr>
+<tr>
+<td><code>secret(value)</code></td>
+<td>Mask normal display as <code>&lt;secret&gt;</code></td>
+</tr>
+<tr>
+<td><code>database(path)</code></td>
+<td>Open the authorized SQLite database</td>
+</tr>
+<tr>
+<td><code>signing_keys()</code></td>
+<td>Generate a private handle and public key for ML-DSA-65</td>
+</tr>
+<tr>
+<td><code>sign(message, keys.private)</code></td>
+<td>Produce a hex signature</td>
+</tr>
+<tr>
+<td><code>verify(message, proof, keys.public)</code></td>
+<td>Return a boolean</td>
+</tr>
+<tr>
+<td><code>encryption_keys()</code></td>
+<td>Generate a separate ML-KEM-768 pair</td>
+</tr>
+<tr>
+<td><code>encrypt(message, keys.public)</code></td>
+<td>Return a randomized TITUS envelope</td>
+</tr>
+<tr>
+<td><code>decrypt(box, keys.private)</code></td>
+<td>Return authenticated text or raise an error</td>
+</tr>
+<tr>
+<td><code>save_key("name.pem", keys.private)</code></td>
+<td>Write a new encrypted file with <code>allow key</code></td>
+</tr>
+<tr>
+<td><code>load_signing_keys("name.pem")</code>, <code>load_encryption_keys("name.pem")</code></td>
+<td>Restore a matching pair</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="manuel6">6. Keep a test key across two processes</h2>
+<p>Run this in a fresh temporary directory. The environment value must be 64 lowercase hex characters encoding 32 random bytes. The following example discards access when the variable is unset. Use a secret manager for any key you intend to retain.</p>
+<div class="snippet"><div class="snippethead">Terminal</div><pre><code class="language-bash">work="$(mktemp -d)"
+cp examples/save.titus examples/load.titus "$work/"
+export TITUS_KEY_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+titus "$work/save.titus"
+titus "$work/load.titus"
+unset TITUS_KEY_PASSWORD
+</code></pre></div>
+<p>The loader prints <code>True</code>. Saving again refuses to overwrite a file. Keep the password separate from encrypted files. For file permissions, rotation and the format, see <a href="#formats">CRYPTO.md</a>.</p>
+<h2 id="manuel7">7. Errors</h2>
+<div class="snippet"><div class="snippethead">TITUS</div><pre><code class="language-titus">try
+  db = database("undeclared.db")
+catch error
+  print "Blocked — {error}"
+</code></pre></div>
+<p>The interpreter catches runtime failures. Structural errors such as invalid indentation stop the parse. Native errors stop the executable and include a source line where available. CLI exit codes are 0 for success, 1 for a program or build failure and 2 for invalid command syntax.</p>
+<h2 id="manuel8">Engine coverage</h2>
+<div class="tablewrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Interpreter</th>
+<th>Native C11</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Numbers</td>
+<td>Decimal arithmetic with Python's decimal context</td>
+<td>Signed 64-bit integers, checked <code>+ - *</code></td>
+</tr>
+<tr>
+<td>Division, decimals, <code>number</code></td>
+<td>Yes</td>
+<td>Use the interpreter</td>
+</tr>
+<tr>
+<td>Functions</td>
+<td>Includes passing functions as values</td>
+<td>Direct calls, typed return required</td>
+</tr>
+<tr>
+<td>Records</td>
+<td>Named fields and type checks</td>
+<td>Up to 64 fields, no recursive types</td>
+</tr>
+<tr>
+<td>Lists</td>
+<td>Dynamic, shared</td>
+<td>Integers, text or records of a single type</td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td>Integers bound as integers, fractions as floating point</td>
+<td>Plain <code>INTEGER</code>, <code>INT</code> and <code>TEXT</code> results, up to 64 fields</td>
+</tr>
+<tr>
+<td>Missing SQL values</td>
+<td>Error</td>
+<td>Error</td>
+</tr>
+<tr>
+<td><code>try/catch</code> and <code>read_lines</code></td>
+<td>Yes</td>
+<td>Use the interpreter</td>
+</tr>
+<tr>
+<td>ML-DSA, ML-KEM and key storage</td>
+<td>PyCA, POSIX key files</td>
+<td>OpenSSL 3.5+, POSIX key files</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>Masked display</td>
+<td>Masked display</td>
+</tr>
+<tr>
+<td>Database and key paths</td>
+<td>Resolved during execution</td>
+<td>Resolved at build time and embedded as absolute paths</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="manuel9">8. Native builds</h2>
+<p>Use a C11 compiler with GCC/Clang overflow built-ins. SQL requires SQLite 3.31+ and PQ requires OpenSSL 3.5+ headers and libcrypto. Native programs can be built with <code>titus build source.titus -o path/to/output</code> or <code>titusc source.titus</code>. The output directory must exist. The adjacent C translation unit is retained. A failed C compilation leaves earlier outputs in place. Use a new destination for each project.</p>
+<p><code>titus check</code> only checks the native subset. It does not execute the program, invoke the C compiler, check the installed crypto provider or verify the real database. Override <code>CC</code>, <code>CPPFLAGS</code>, <code>CFLAGS</code>, <code>LDFLAGS</code>, <code>SQLITE_LIB</code> or <code>CRYPTO_LIB</code> in a trusted build environment when needed. For example, <code>CRYPTO_LIB=-lcrypto</code> selects the usual library.</p>
+<h2 id="manuel10">9. Development</h2>
+<p>Run <code>python tools/canary.py</code> for a portable smoke test. Add <code>--native</code> for code generation and execution. <code>make test</code> runs the broader suite. <code>make sanitize</code> runs the same tests with native memory instrumentation. The <a href="#validation">validation notes</a> distinguish local results and hosted checks.</p>
+</article><article id="securite" lang="en"><div class="overline">TITUS &nbsp; / &nbsp; v0.2.0</div><h1>TITUS security model</h1>
+<p>TITUS 0.2 is experimental. Use synthetic data and trusted programs. It has not been independently audited. No certification, complete memory-safety guarantee or protection against arbitrary code is claimed.</p>
+<h2 id="securite1">What is enforced</h2>
+<ul>
+<li>SQL value references are parsed once into SQLite placeholders and bound through the driver. Native queries also undergo in-memory schema checks. A query may still read or change every row available to the program. Apply access controls separately.</li>
+<li>A source needs a matching permission declaration for a database, text read or persisted key. Programs supply these declarations themselves. They make resource use visible during review. Run untrusted code only in an independently isolated environment with limited permissions and resources.</li>
+<li>Private handles and <code>secret</code> display as <code>&lt;secret&gt;</code>. This does not erase original variables, process memory, logs or source literals. Generated C and executables can contain string literals and absolute paths.</li>
+<li>ML-DSA-65 verifies exact message bytes with a supplied public key. Authenticate the public key separately. Add transaction identifiers, expiry and replay protection at the application layer.</li>
+<li>ML-KEM-768, HKDF and AES-GCM provide the mechanisms described in <a href="#formats">the format note</a>. The TITUS envelope is experimental. Anyone with the recipient's public key can send ciphertext. Establish sender identity separately.</li>
+<li>Key files use encrypted PKCS#8, a high-entropy environment secret and POSIX file restrictions. A privileged local attacker or a process with equivalent access may still recover secrets. Protect the containing directory, environment, compiler toolchain and backups.</li>
+</ul>
+<h2 id="securite2">Reporting</h2>
+<p>Use the repository's <strong>Security → Report a vulnerability</strong> option when enabled. If unavailable, open a public issue requesting a private reporting channel with no sensitive details. Include the version and operating system only. Share any minimal synthetic reproduction through the private channel. Never send private keys, credentials, personal information or real databases.</p>
+<h2 id="securite3">References</h2>
+<p><a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">OWASP parameterized queries</a> · <a href="https://www.sqlite.org/c3ref/bind_blob.html" rel="noopener noreferrer">SQLite binding</a> · <a href="https://csrc.nist.gov/pubs/fips/203/final" rel="noopener noreferrer">NIST FIPS 203</a> · <a href="https://csrc.nist.gov/pubs/fips/204/final" rel="noopener noreferrer">NIST FIPS 204</a></p>
+</article><footer>TITUS IS THE ULTIMATE SIMPLICITY &nbsp; • &nbsp; MIT</footer></section></main>
+<script>
+const toc=document.getElementById("toc"),menu=document.getElementById("menu");
+document.getElementById("paper").onclick=()=>window.print();
+menu.onclick=()=>menu.setAttribute("aria-expanded",String(toc.classList.toggle("open")));
+toc.onclick=()=>{toc.classList.remove("open");menu.setAttribute("aria-expanded","false")};
+function highlight(){for(const a of toc.querySelectorAll("a"))a.classList.toggle("active",a.hash===(location.hash||"#guide"))}
+addEventListener("hashchange",highlight);highlight();
+for(const head of document.querySelectorAll(".snippethead")){
+ const btn=document.createElement("button");btn.textContent="Copier";
+ btn.onclick=async()=>{const text=head.nextElementSibling.textContent;try{await navigator.clipboard.writeText(text);btn.textContent="Copié";setTimeout(()=>btn.textContent="Copier",1400)}catch{window.prompt("Copier",text)}};head.append(btn)
+}
+</script></body></html>

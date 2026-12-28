@@ -1,0 +1,10 @@
+allow database ":memory:"
+db = database(":memory:")
+db sql
+  CREATE TABLE events (id INTEGER PRIMARY KEY, label TEXT)
+for each i in range(0, 5000)
+  db sql
+    INSERT INTO events VALUES ({i}, 'verified')
+rows = db sql
+  SELECT id FROM events ORDER BY id
+print len(rows)

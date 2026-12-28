@@ -1,0 +1,8 @@
+batch modes passed
+guard modes passed
+negative-decimal modes passed
+Invalid worker counts, batch mismatch and partial decryption rejected
+HTTP permission, standard input and diagnostics passed
+Seven native CLI demonstrations passed without external tools in PATH
+The specification matches all packages and export templates work without target runtimes
+Desktop targets refuse unsupported cryptographic programs at build time

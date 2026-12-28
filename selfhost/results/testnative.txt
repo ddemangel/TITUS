@@ -1,0 +1,10 @@
+TITUS 0.10.0-dev
+26 reference programs passed (run), edited document rejected
+26 reference programs passed (build), edited document rejected
+30 conversions passed
+Bound parameters, receipts, static errors, runtime traps and output protection passed
+Series reduction, side effects and intermediate overflow passed
+Column representation, input validation and transaction rollback passed
+JSON, CSV, exact finite division and late SQL errors passed with three paths
+Check JSON, no execution, locked modules and malformed data passed
+Ordered parallel output, failed worker and private database checks passed

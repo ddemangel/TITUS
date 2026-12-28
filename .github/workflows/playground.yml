@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Build the static page and check exported programs
+        working-directory: compat/0.7
         run: |
           npm ci --prefix playground --ignore-scripts
           npm run build --prefix playground
@@ -29,4 +30,4 @@ jobs:
           python tools/shop_canary.py
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: compat/0.7/site

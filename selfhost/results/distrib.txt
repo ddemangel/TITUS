@@ -1,0 +1,11 @@
+Identical self-build linux-x86_64
+Identical self-build linux-arm64
+ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64
+ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/
+Mach-O 64-bit arm64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|NO_REEXPORTED_DYLIBS|PIE|HAS_
+Mach-O 64-bit x86_64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|NO_REEXPORTED_DYLIBS|PIE|HAS
+PE32+ executable for MS Windows 6.00 (console), x86-64, 7 sections
+ARM64 execution and identical rebuild under QEMU
+JSON, CSV, exact finite division and late SQL errors passed with three paths
+Check JSON, no execution, locked modules and malformed data passed
+Ordered parallel output, failed worker and private database checks passed

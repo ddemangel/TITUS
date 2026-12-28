@@ -1,18 +1,11 @@
 # Contributing to TITUS
 
-Start with the behavior you want to change. Add the smallest failing test using disposable files and generated test data.
+Work on a branch with trusted fixtures and disposable inputs. Use Debian 13 x86-64 with the [native prerequisites](selfhost/README.md) for a full rebuild.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev,browser]"
-make lint
-make test
-make native
-```
+- Change the parser in `titus/core/parse.titus` and compiler passes in `selfhost/src/`. Follow the concatenation order in `selfhost/Makefile`. Regenerate the assembled compiler, C seed and affected images together. Inspect the generated changes.
+- Keep the C runtime and bundled third-party notices in sync with distributed kits. Provide a small regression test and compare interpreter and compiled output.
+- Run `make distribution`, `make parity`, `make isolated`, `make test` and `make sanitize`. Check the example corpus and regenerate hashes with `sh selfhost/tests/manifest.sh > SHA256SUMS` after intended changes. Verify them with `sha256sum --quiet -c SHA256SUMS`.
+- Run `node selfhost/tests/docs.cjs` and `TEST_TITUS="$PWD/platforms/linux-x86_64/bin/titus" node editors/vscode/test.cjs` for the public examples and VS Code host simulation. See [measurements](benchmarks/) for performance changes.
+- The [0.7 tree](compat/0.7/CONTRIBUTING.md) has its own tests and dependencies. Keep it independent. Its web sources are used to rebuild the historical site.
 
-The interpreter and compiler share `titus/syntax.py` and `titus/sql.py`. Keep changes there when the rules apply to both. The compiler packages C units from `titus/native/`. Native tests require SQLite and OpenSSL 3.5+ development files. Use `make sanitize` on Linux. See [the manual](MANUAL.md) for differences between the engines.
-
-For changes to the demo, install Node.js 22+ and Chromium with `python -m playwright install chromium`. Run `make browser`. The generated `site/` is disposable. Edit `playground/` and commit its lockfile when changing dependencies.
-
-Before submitting, run `make package`, update examples and describe the observed outputs. Discuss security reports through [SECURITY.md](SECURITY.md). Keep private files and generated keys out of commits.
+Report sensitive issues via [SECURITY.md](SECURITY.md). Never commit credentials, private keys or real databases.
