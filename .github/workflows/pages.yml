@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "playground/**"
-      - "assets/**"
+      - "compat/0.7/playground/**"
+      - "compat/0.7/assets/**"
       - ".github/workflows/pages.yml"
       - ".github/workflows/playground.yml"
 permissions:

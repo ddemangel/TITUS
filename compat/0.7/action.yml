@@ -1,0 +1,27 @@
+name: TITUS native check
+description: Check a trusted TITUS source against the native type and SQLite schema rules
+author: Damien Demangel
+branding:
+  icon: check-circle
+  color: purple
+inputs:
+  source:
+    description: Relative path of the .titus file in the checked-out project
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.13"
+    - name: Check without executing the program
+      shell: bash
+      env:
+        TITUS_SOURCE: ${{ inputs.source }}
+      run: |
+        set -euo pipefail
+        work="$(mktemp -d "$RUNNER_TEMP/titus.XXXXXXXX")"
+        trap 'rm -rf -- "$work"' EXIT
+        python -m venv "$work/env"
+        "$work/env/bin/python" -m pip install --disable-pip-version-check "$GITHUB_ACTION_PATH"
+        "$work/env/bin/titus" check -- "$TITUS_SOURCE"

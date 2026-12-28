@@ -1,0 +1,38 @@
+# The SQLite connection is owned by the main thread.
+allow database ":memory:"
+db = database(":memory:")
+db sql
+  CREATE TABLE orders (id INTEGER PRIMARY KEY, box TEXT NOT NULL)
+author = signing_keys()
+recipient = encryption_keys()
+workers = 4
+for each page in range(0, 10)
+  messages = []
+  modified = []
+  for each offset in range(0, 1000)
+    id = page * 1000 + offset
+    msg = "A5 | {id} | 2"
+    append(messages, msg)
+    append(modified, msg + "0")
+  proofs = sign_many(messages, author.private, workers)
+  accepted = verify_many(messages, proofs, author.public, workers)
+  rejected = verify_many(modified, proofs, author.public, workers)
+  for each offset in range(0, 1000)
+    ensure(accepted[offset], "wrong signature")
+    ensure(not rejected[offset], "modified order")
+  boxes = encrypt_many(messages, recipient.public, workers)
+  saved = []
+  for each offset in range(0, 1000)
+    id = page * 1000 + offset
+    box = boxes[offset]
+    db sql
+      INSERT INTO orders VALUES ({id}, {box})
+    rows = db sql
+      SELECT box FROM orders WHERE id = {id}
+    append(saved, rows[0].box)
+  plain = decrypt_many(saved, recipient.private, workers)
+  for each offset in range(0, 1000)
+    ensure(plain[offset] == messages[offset], "wrong order")
+allrows = db sql
+  SELECT id FROM orders
+print len(allrows)

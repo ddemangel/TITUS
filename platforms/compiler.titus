@@ -1,0 +1,3715 @@
+# Precedence climbing for the native compiler. The result is a postfix
+# sequence of (operation, operand) pairs. The type checker consumes this form.
+type Cursor
+  kinds: list of text
+  tokens: list of text
+  pos: number
+  result: list of text
+
+function peek(p)
+  if p.pos == len(p.tokens)
+    return ""
+  return p.tokens[p.pos]
+
+function advance(p)
+  ensure(p.pos < len(p.tokens), "expected a value")
+  value = p.tokens[p.pos]
+  p.pos = p.pos + 1
+  return value
+
+function expect(p, symbol)
+  ensure(peek(p) == symbol, "expected " + symbol)
+  return advance(p)
+
+function output(p, op, value)
+  append(p.result, op)
+  append(p.result, value)
+  return true
+
+function priority(op)
+  if op == "or"
+    return 1
+  if op == "and"
+    return 2
+  if op == "==" or op == "!=" or op == "<" or op == ">" or op == "<=" or op == ">="
+    return 3
+  if op == "+" or op == "-"
+    return 4
+  if op == "*" or op == "/"
+    return 5
+  return 0
+
+function sequence(p, closing, op)
+  argc = 0
+  for each i in range(p.pos, len(p.tokens) + 1)
+    if peek(p) == closing
+      advance(p)
+      return output(p, op, text(argc))
+    parse_expr(p, 1)
+    argc = argc + 1
+    if peek(p) != closing
+      expect(p, ",")
+  return ensure(false, "expected " + closing)
+
+function parse_expr(p, minimum)
+  if p.pos >= len(p.tokens)
+    return ensure(false, "expected a value")
+  kind = p.kinds[p.pos]
+  first = advance(p)
+  if first == "-" or first == "not"
+    parse_expr(p, 6)
+    output(p, "un", first)
+  else
+    if first == "("
+      parse_expr(p, 1)
+      expect(p, ")")
+    if first == "["
+      sequence(p, "]", "list")
+    if first != "(" and first != "["
+      ensure(kind == "num" or kind == "str" or kind == "name" or first == "true" or first == "false", "unexpected '" + first + "'")
+      output(p, "atom", text(p.pos - 1))
+  for each i in range(p.pos, len(p.tokens))
+    op = peek(p)
+    if op == "."
+      advance(p)
+      ensure(p.pos < len(p.kinds), "expected a value")
+      ensure(p.kinds[p.pos] == "name" or p.kinds[p.pos] == "reserved", "expected a field name")
+      output(p, "field", advance(p))
+    if op == "["
+      advance(p)
+      parse_expr(p, 1)
+      expect(p, "]")
+      output(p, "index", "")
+    if op == "("
+      advance(p)
+      sequence(p, ")", "invoke")
+    if op != "." and op != "[" and op != "("
+      strength = priority(op)
+      if strength < minimum
+        return true
+      advance(p)
+      parse_expr(p, strength + 1)
+      output(p, "op", op)
+  return true
+
+function parse_tokens(kinds, tokens)
+  p = Cursor(kinds, tokens, 0, [])
+  parse_expr(p, 1)
+  ensure(p.pos == len(tokens), "unexpected '" + peek(p) + "'")
+  return p.result
+# Byte offsets preserve the original UTF-8 bytes of each literal.
+type Tokens
+  words: list of text
+  kinds: list of text
+
+type Line
+  indent: number
+  n: number
+  parts: Tokens
+  query: text
+  stop: number
+
+type Source
+  rows: list of Line
+
+function has(s, c)
+  return c != "" and zFind(s, c, 0) >= 0
+
+function letter(c)
+  return has("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_", c)
+
+function digit(c)
+  return has("0123456789", c)
+
+function identifier(s)
+  if not letter(zAt(s, 0))
+    return false
+  for each i in range(1, zSize(s))
+    if not letter(zAt(s, i)) and not digit(zAt(s, i))
+      return false
+  return true
+
+function isword(s)
+  return has(" and or not true false if else for each in function return print type try catch allow sql ", " " + s + " ")
+
+function token(t, k, v)
+  append(t.kinds, k)
+  append(t.words, v)
+  return true
+
+function endWord(s, i, name)
+  for each j in range(i + 1, zSize(s))
+    ch = zAt(s, j)
+    if not digit(ch) and not (name and letter(ch))
+      return j
+  return zSize(s)
+
+function endString(s, i)
+  skip = i
+  for each j in range(i + 1, zSize(s))
+    if j > skip and zAt(s, j) == """"
+      if zAt(s, j + 1) != """"
+        return j
+      skip = j + 1
+  ensure(false, "unterminated text")
+  return -1
+
+function scan(s)
+  t = Tokens([], [])
+  skip = 0
+  for each i in range(0, zSize(s))
+    if i >= skip
+      ch = zAt(s, i)
+      if ch == "#"
+        return t
+      if ch == """"
+        last = endString(s, i)
+        skip = last + 1
+        word = zSlice(s, i + 1, last)
+        if has(word, """")
+          word = zGlue(zSplit(word, """"""), """")
+        token(t, "str", """" + word + """")
+      if letter(ch) or digit(ch)
+        skip = endWord(s, i, letter(ch))
+        if digit(ch) and zAt(s, skip) == "." and digit(zAt(s, skip + 1))
+          skip = endWord(s, skip + 1, false)
+        w = zSlice(s, i, skip)
+        kind = "name"
+        if digit(ch)
+          kind = "num"
+        if isword(w)
+          kind = "reserved"
+        token(t, kind, w)
+      if not letter(ch) and not digit(ch) and ch != """" and ch != " "
+        ensure(has("()[],.:+-*/!=<>", ch), "unexpected source character")
+        if has("!=<>", ch) and zAt(s, i + 1) == "="
+          token(t, "op", ch + "=")
+          skip = i + 2
+        else
+          token(t, "op", ch)
+  return t
+
+function subTokens(t, start, end)
+  u = Tokens([], [])
+  for each j in range(start, end)
+    token(u, t.kinds[j], t.words[j])
+  return u
+
+function wordAt(t, i)
+  if i >= 0 and i < len(t.words)
+    return t.words[i]
+  return ""
+
+function locate(names, target)
+  for each i in range(0, len(names))
+    if names[i] == target
+      return i
+  return -1
+
+function finish(lines, i)
+  for each j in range(i + 1, len(lines))
+    if lines[j].indent <= lines[i].indent
+      return j
+  return len(lines)
+
+function scanProgram(source)
+  lines = Source([]).rows
+  raw = zSplit(source, zChar(10))
+  queryAt = -1
+  for each i in range(0, len(raw))
+    s = raw[i]
+    zLocation(i + 1)
+    ensure(not has(s, zChar(9)), "use spaces for indentation")
+    body = zTrim(s)
+    if body != "" and zAt(body, 0) != "#"
+      depthNow = zFind(s, body, 0)
+      if queryAt >= 0 and depthNow > lines[queryAt].indent
+        entry = lines[queryAt]
+        if entry.query != ""
+          entry.query = entry.query + zChar(10)
+        entry.query = entry.query + body
+      else
+        queryAt = -1
+        t = scan(body)
+        if len(t.words) > 0
+          if wordAt(t, len(t.words) - 1) == "sql"
+            queryAt = len(lines)
+          append(lines, Line(depthNow, i + 1, t, "", 0))
+  for each i in range(0, len(lines))
+    line = lines[i]
+    zLocation(line.n)
+    line.stop = finish(lines, i)
+    ensure(i > 0 or line.indent == 0, "unexpected indentation")
+    if wordAt(line.parts, len(line.parts.words) - 1) == "sql"
+      ensure(line.query != "", "expected SQL")
+    if line.stop > i + 1
+      head = wordAt(line.parts, 0)
+      ensure(has(" function type if else for once try catch ", " " + head + " ") or wordAt(line.parts, 2) == "once", "unexpected body")
+      sibling = i + 1
+      level = lines[sibling].indent
+      for each j in range(i + 1, line.stop)
+        if j == sibling or head == "type"
+          ensure(lines[j].indent == level, "inconsistent indentation")
+          sibling = finish(lines, j)
+  return lines
+# One typed register model shared by code generation and execution.
+type Kind
+  name: text
+  item: text
+
+type Field
+  name: text
+  kind: Kind
+
+type Shape
+  name: text
+  fields: list of Field
+  mutable: bool
+
+type Op
+  name: text
+  out: number
+  args: list of number
+  data: text
+  target: number
+  line: number
+
+type Proc
+  name: text
+  id: number
+  argc: number
+  result: Kind
+  names: list of text
+  regs: list of Kind
+  ready: list of text
+  ops: list of Op
+  line: number
+  guarded: bool
+  traps: list of Op
+  respond: bool
+  trusted: bool
+
+type Foreign
+  name: text
+  ins: list of text
+  result: text
+
+type App
+  lines: list of Line
+  shapes: list of Shape
+  defs: list of number
+  procs: list of Proc
+  allowed: list of text
+  imports: list of Foreign
+  tool: bool
+  base: text
+
+function kindOf(s)
+  if zAt(s, 0) == "*"
+    return Kind("list", zSlice(s, 1, zSize(s)))
+  return Kind(s, "")
+
+function full(k)
+  if k.name == "list"
+    return "*" + k.item
+  return k.name
+
+function objectType(k)
+  return not has(" number bool db void secret ", " " + k.name + " ")
+
+function sameType(a, b)
+  ensure(a.name == b.name, "expected " + full(a) + ", got " + full(b))
+  if a.name == "list"
+    ensure(a.item != "" or b.item != "", "give one list an element type before reassignment")
+    if a.item == ""
+      a.item = b.item
+    if b.item == ""
+      b.item = a.item
+    ensure(a.item == b.item, "list types differ")
+  return true
+
+function shapeOf(app, name)
+  for each i in range(0, len(app.shapes))
+    if app.shapes[i].name == name
+      return i
+  return -1
+
+function fieldAt(sh, key)
+  for each i in range(0, len(sh.fields))
+    if sh.fields[i].name == key
+      return i
+  return -1
+
+function addField(sh, key, k)
+  ensure(identifier(key) and fieldAt(sh, key) < 0 and len(sh.fields) < 64, "invalid, repeated or excess field")
+  append(sh.fields, Field(key, k))
+  return true
+
+function foreign(app, name, args, result)
+  parts = zSplit(args, " ")
+  if args == ""
+    parts = []
+  append(app.imports, Foreign(name, parts, result))
+  return true
+
+function newProc(app, name, arity)
+  f = Proc(name, len(app.procs), arity, kindOf(""), [], [], [], [], 1, false, [], false, app.tool)
+  append(app.procs, f)
+  return f
+
+function reg(f, k, name)
+  ensure(len(f.regs) < 2048 or (f.id == 0 and len(f.regs) < 30000), "too many registers")
+  append(f.regs, k)
+  append(f.names, name)
+  return len(f.regs) - 1
+
+function step(f, op, dest, args, data)
+  v = Op(op, dest, args, data, -1, f.line)
+  append(f.ops, v)
+  return v
+
+function emitOp(f, op, k, args, data)
+  d = reg(f, k, "")
+  if f.guarded and op == "builtin"
+    if data == "zPick"
+      data = "zSafePick"
+    if data == "zAsText"
+      data = "zSafeText"
+    if data == "zAsInt"
+      data = "zSafeInt"
+    if data == "zData"
+      data = "zSafeData"
+    if data == "zDecimal"
+      data = "zSafeDecimal"
+    if data == "zIndex"
+      data = "zSafeIndex"
+  step(f, op, d, args, data)
+  if not f.trusted and op == "builtin" and (has(" zGet zStart zAwait zMany zStream zNextHttp zCancel zWaitAny zTryBegin zDeny zAssert zSqlAtom ", " " + data + " ") or zFind(data, "zSafe", 0) == 0)
+    errorEdge(f)
+  return d
+
+function errorEdge(f)
+  fault = reg(f, kindOf("bool"), "")
+  recovery = reg(f, kindOf("bool"), "")
+  if f.guarded
+    step(f, "boolean", recovery, [], "true")
+  else
+    step(f, "boolean", recovery, [], "false")
+  step(f, "builtin", fault, [recovery], "zFailed")
+  if f.guarded
+    append(f.traps, step(f, "branch", -1, [fault], "or"))
+  return true
+
+function literal(f, s)
+  return emitOp(f, "text", kindOf("text"), [], s)
+
+function integer(f, n)
+  return emitOp(f, "number", kindOf("number"), [], text(n))
+
+function requireType(f, i, name)
+  sameType(kindOf(name), f.regs[i])
+  return i
+
+function ready(f, name)
+  if locate(f.ready, name) < 0
+    append(f.ready, name)
+  return true
+
+function variable(f, name)
+  ensure(locate(f.ready, name) >= 0, "no definite value for " + name)
+  return locate(f.names, name)
+
+function putName(f, name, value)
+  ensure(identifier(name) and not isword(name), "bad binding " + name)
+  ensure(f.regs[value].name != "void", "missing value")
+  pos = locate(f.names, name)
+  if pos < 0
+    pos = reg(f, f.regs[value], name)
+  else
+    sameType(f.regs[pos], f.regs[value])
+  ready(f, name)
+  step(f, "copy", pos, [value], "")
+  return pos
+
+function readField(app, f, obj, key)
+  source = f.regs[obj].name
+  if source == "csv_row" or source == "json"
+    cell = emitOp(f, "builtin", kindOf("json"), [obj, literal(f, key)], "zPick")
+    if source == "csv_row"
+      return emitOp(f, "builtin", kindOf("text"), [cell], "zAsText")
+    return cell
+  s = shapeOf(app, source)
+  ensure(s >= 0, "expected record")
+  sh = app.shapes[s]
+  pos = fieldAt(sh, key)
+  ensure(pos >= 0, "unknown field " + key)
+  return emitOp(f, "field", sh.fields[pos].kind, [obj], text(pos))
+
+function showReg(f, x)
+  k = f.regs[x]
+  if k.name == "json" or k.name == "decimal" or k.name == "csv_row"
+    return emitOp(f, "builtin", kindOf("text"), [x], "zDisplay")
+  if k.name == "text"
+    return x
+  if k.name == "secret" or k.name == "signing_private" or k.name == "encryption_private"
+    return literal(f, "<secret>")
+  if k.name == "list" and zAt(k.item, 0) == "@"
+    return emitOp(f, "builtin", kindOf("text"), [x], "zShowRows")
+  ensure(k.name == "bool" or k.name == "number" or (k.name == "list" and (k.item == "number" or k.item == "text" or k.item == "")), "cannot display " + full(k))
+  return emitOp(f, "format", kindOf("text"), [x], k.name)
+
+function binaryReg(f, op, a, b)
+  k = f.regs[a].name
+  right = f.regs[b].name
+  if op == "/"
+    requireType(f, a, "number")
+    requireType(f, b, "number")
+    return emitOp(f, "builtin", kindOf("decimal"), [a, b], "zDecimal")
+  if k == "json" or k == "decimal" or right == "json" or right == "decimal"
+    ensure(has(" == != < > <= >= ", " " + op + " "), "expected a comparison")
+    if k == "json" and right == "text"
+      return binaryReg(f, op, emitOp(f, "builtin", kindOf("text"), [a], "zAsText"), b)
+    if k == "text" and right == "json"
+      return binaryReg(f, op, a, emitOp(f, "builtin", kindOf("text"), [b], "zAsText"))
+    if k == "json" and right == "bool"
+      return binaryReg(f, op, emitOp(f, "builtin", kindOf("bool"), [a], "zAsBool"), b)
+    ensure(has(" number json decimal ", " " + k + " ") and has(" number json decimal ", " " + right + " "), "expected a numeric comparison")
+    leftReg = a
+    rightReg = b
+    if k == "number"
+      leftReg = emitOp(f, "builtin", kindOf("decimal"), [a], "zFromInt")
+    if right == "number"
+      rightReg = emitOp(f, "builtin", kindOf("decimal"), [b], "zFromInt")
+    cmpValue = emitOp(f, "builtin", kindOf("number"), [leftReg, rightReg], "zCmp")
+    return binaryReg(f, op, cmpValue, integer(f, 0))
+  sameType(f.regs[a], f.regs[b])
+  if op == "+" and k == "text"
+    return emitOp(f, "concat", kindOf("text"), [a, b], "")
+  if op == "+" or op == "-" or op == "*"
+    requireType(f, a, "number")
+    if f.guarded
+      return emitOp(f, "builtin", kindOf("number"), [a, b, literal(f, op)], "zSafeMath")
+    return emitOp(f, "math", kindOf("number"), [a, b], op)
+  if op == "==" or op == "!="
+    ensure(k == "number" or k == "text" or k == "bool", "unsupported equality")
+  else
+    ensure(k == "number" and (op == "<" or op == ">" or op == "<=" or op == ">="), "invalid comparison or operator")
+  return emitOp(f, "compare", kindOf("bool"), [a, b], op)
+
+function pushValue(f, xs, x)
+  k = f.regs[x]
+  ensure(f.regs[xs].name == "list" and not has(" list db void bool secret ", " " + k.name + " "), "invalid append")
+  sameType(f.regs[xs], Kind("list", k.name))
+  return emitOp(f, "append", kindOf("void"), [xs, x], "")
+
+function subscript(f, xs, index)
+  if f.regs[xs].name == "json"
+    if f.regs[index].name == "text"
+      return emitOp(f, "builtin", kindOf("json"), [xs, index], "zPick")
+    requireType(f, index, "number")
+    return emitOp(f, "builtin", kindOf("json"), [xs, index], "zIndex")
+  k = f.regs[xs]
+  requireType(f, index, "number")
+  ensure(k.name == "list" and k.item != "", "unknown list element type")
+  if f.guarded
+    svc = "zSafeItemI"
+    if objectType(kindOf(k.item))
+      svc = "zSafeItemO"
+    return emitOp(f, "builtin", kindOf(k.item), [xs, index], svc)
+  return emitOp(f, "index", kindOf(k.item), [xs, index], "")
+# This ABI is available only in the compiler bootstrap profile.
+function toolLibrary(app)
+  foreign(app, "zStdin", "", "text")
+  foreign(app, "zPrivate", "", "text")
+  foreign(app, "zForkDemo", "", "bool")
+  foreign(app, "zWaitPort", "", "text")
+  foreign(app, "zEndDemo", "", "bool")
+  foreign(app, "zOrigin", "text bool", "bool")
+  foreign(app, "zAssert", "bool text", "bool")
+  foreign(app, "zDeny", "text", "number")
+  foreign(app, "zSchemaRead", "text", "*text")
+  foreign(app, "zFailed", "bool", "bool")
+  foreign(app, "zError", "", "text")
+  foreign(app, "zTryBegin", "number text text", "bool")
+  foreign(app, "zGuardWrite", "bool", "bool")
+  foreign(app, "zSqlAtom", "opaque", "text")
+  foreign(app, "zSignBatch", "opaque opaque number", "opaque")
+  foreign(app, "zCheckBatch", "opaque opaque text number", "opaque")
+  foreign(app, "zSealBatch", "opaque text number", "opaque")
+  foreign(app, "zOpenBatch", "opaque opaque number", "opaque")
+  foreign(app, "zNextHttp", "opaque number", "opaque")
+  foreign(app, "zListen", "text number", "opaque")
+  foreign(app, "zAccept", "opaque", "opaque")
+  foreign(app, "zRequest", "opaque", "bool")
+  foreign(app, "zReply", "opaque text", "bool")
+  foreign(app, "zResponse", "number text", "text")
+  foreign(app, "zStop", "opaque", "bool")
+  foreign(app, "zGet", "text text text", "opaque")
+  foreign(app, "zStart", "text text text", "opaque")
+  foreign(app, "zAwait", "opaque", "opaque")
+  foreign(app, "zStream", "opaque number text", "opaque")
+  foreign(app, "zMany", "opaque text", "opaque")
+  foreign(app, "zCancel", "opaque", "bool")
+  foreign(app, "zWaitAny", "opaque", "number")
+  foreign(app, "zShowRows", "opaque", "text")
+  foreign(app, "zSafeData", "text", "opaque")
+  foreign(app, "zSafePick", "opaque text", "opaque")
+  foreign(app, "zSafeInt", "opaque", "number")
+  foreign(app, "zSafeText", "opaque", "text")
+  foreign(app, "zSafeDecimal", "number number", "opaque")
+  foreign(app, "zSafeIndex", "opaque number", "opaque")
+  foreign(app, "zSafeItemI", "opaque number", "number")
+  foreign(app, "zSafeItemO", "opaque number", "opaque")
+  foreign(app, "zSafeMath", "number number text", "number")
+  foreign(app, "zIndex", "opaque number", "opaque")
+  foreign(app, "zDataLen", "opaque", "number")
+  foreign(app, "zArray", "opaque", "text")
+  foreign(app, "zCsvText", "text", "text")
+  foreign(app, "zModule", "text text", "text")
+  foreign(app, "zBuffer", "", "opaque")
+  foreign(app, "zPut", "opaque number number", "number")
+  foreign(app, "zPatch", "opaque number number", "bool")
+  foreign(app, "zPosition", "opaque", "number")
+  foreign(app, "zBits", "number number number", "number")
+  foreign(app, "zStringZ", "opaque text", "number")
+  foreign(app, "zSymbol", "text", "number")
+  foreign(app, "zImage", "opaque text text", "bool")
+  foreign(app, "zHost", "", "text")
+  foreign(app, "zDispatch", "*text number", "number")
+  foreign(app, "zDiagnostic", "", "bool")
+  foreign(app, "zJsonEscape", "text", "text")
+  foreign(app, "zCsv", "text", "opaque")
+  foreign(app, "zData", "text", "opaque")
+  foreign(app, "zPick", "opaque text", "opaque")
+  foreign(app, "zAsText", "opaque", "text")
+  foreign(app, "zAsInt", "opaque", "number")
+  foreign(app, "zAsBool", "opaque", "bool")
+  foreign(app, "zEncode", "opaque", "text")
+  foreign(app, "zDecimal", "number number", "opaque")
+  foreign(app, "zCmp", "opaque opaque", "number")
+  foreign(app, "zFromInt", "number", "opaque")
+  foreign(app, "zDisplay", "opaque", "text")
+  foreign(app, "zFloat", "text", "opaque")
+  foreign(app, "zAt", "text number", "text")
+  foreign(app, "zChar", "number", "text")
+  foreign(app, "zSize", "text", "number")
+  foreign(app, "zFind", "text text number", "number")
+  foreign(app, "zSlice", "text number number", "text")
+  foreign(app, "zSplit", "text text", "*text")
+  foreign(app, "zTrim", "text", "text")
+  foreign(app, "zLower", "text", "text")
+  foreign(app, "zGlue", "*text text", "text")
+  foreign(app, "zQuote", "text", "text")
+  foreign(app, "zNum", "text", "number")
+  foreign(app, "zArgs", "", "*text")
+  foreign(app, "zLoad", "text", "text")
+  foreign(app, "zFolder", "text", "text")
+  foreign(app, "zAssets", "", "text")
+  foreign(app, "zMkdir", "text", "bool")
+  foreign(app, "zEncoded", "text", "text")
+  foreign(app, "zDecoded", "text text", "bool")
+  foreign(app, "zSave", "text text", "bool")
+  foreign(app, "zBuild", "text text bool bool bool", "bool")
+  foreign(app, "zLocation", "number", "number")
+  foreign(app, "zSchema", "text bool", "*text")
+  foreign(app, "zClear", "", "bool")
+  foreign(app, "zEmpty", "", "opaque")
+  foreign(app, "zHandle", "text", "opaque")
+  foreign(app, "zView", "opaque", "text")
+  foreign(app, "zList", "", "opaque")
+  foreign(app, "zRecord", "", "opaque")
+  foreign(app, "zLength", "opaque", "number")
+  foreign(app, "zItemI", "opaque number", "number")
+  foreign(app, "zItemO", "opaque number", "opaque")
+  foreign(app, "zPushI", "opaque number", "bool")
+  foreign(app, "zPushO", "opaque opaque", "bool")
+  foreign(app, "zFieldI", "opaque number", "bool")
+  foreign(app, "zFieldO", "opaque opaque", "bool")
+  foreign(app, "zSetI", "opaque number number", "bool")
+  foreign(app, "zSetO", "opaque number opaque", "bool")
+  foreign(app, "zShow", "opaque", "text")
+  foreign(app, "zSum", "opaque", "number")
+  foreign(app, "zRange", "number number", "opaque")
+  foreign(app, "zLines", "text", "opaque")
+  foreign(app, "zSeries", "number number", "number")
+  foreign(app, "zOpen", "text", "number")
+  foreign(app, "zSignPair", "", "opaque")
+  foreign(app, "zEncPair", "", "opaque")
+  foreign(app, "zLoadSign", "text", "opaque")
+  foreign(app, "zLoadEnc", "text", "opaque")
+  foreign(app, "zSaveKey", "text opaque", "bool")
+  foreign(app, "zSign", "text opaque", "text")
+  foreign(app, "zVerify", "text text text", "bool")
+  foreign(app, "zEncrypt", "text text", "text")
+  foreign(app, "zDecrypt", "text opaque", "text")
+  foreign(app, "zFileHash", "text", "text")
+  foreign(app, "zTextHash", "text", "text")
+  foreign(app, "zPack", "text", "text")
+  foreign(app, "zUnpack", "text", "text")
+  foreign(app, "zStmt", "number text", "bool")
+  foreign(app, "zBindI", "number number", "bool")
+  foreign(app, "zBindO", "number text", "bool")
+  foreign(app, "zRows", "number text", "opaque")
+  foreign(app, "zExecute", "number", "bool")
+  foreign(app, "zDigest", "", "bool")
+  foreign(app, "zQuery", "text", "bool")
+  foreign(app, "zHashO", "text", "bool")
+  foreign(app, "zHashI", "number", "bool")
+  foreign(app, "zBegin", "number text text", "bool")
+  foreign(app, "zChanged", "number", "bool")
+  foreign(app, "zOne", "number", "bool")
+  foreign(app, "zCommit", "", "bool")
+  return true
+
+function standard(app)
+  signing = Shape("signpair", [], false)
+  addField(signing, "private", kindOf("signing_private"))
+  addField(signing, "public", kindOf("text"))
+  append(app.shapes, signing)
+  recipient = Shape("encpair", [], false)
+  addField(recipient, "private", kindOf("encryption_private"))
+  addField(recipient, "public", kindOf("text"))
+  append(app.shapes, recipient)
+  foreign(app, "signing_keys", "", "signpair")
+  foreign(app, "encryption_keys", "", "encpair")
+  foreign(app, "sign", "text signing_private", "text")
+  foreign(app, "verify", "text text text", "bool")
+  foreign(app, "encrypt", "text text", "text")
+  foreign(app, "decrypt", "text encryption_private", "text")
+  foreign(app, "pack_text", "text", "text")
+  foreign(app, "unpack_text", "text", "text")
+  foreign(app, "sha256", "text", "text")
+  foreign(app, "number", "text", "number")
+  if app.tool
+    toolLibrary(app)
+  return true
+
+function getDef(app, name)
+  for each index in app.defs
+    if app.lines[index].parts.words[1] == name
+      return index
+  return -1
+
+function addRecord(app, pos)
+  line = app.lines[pos]
+  t = line.parts
+  name = wordAt(t, 1)
+  ensure(len(t.words) == 2 and identifier(name) and not isword(name) and shapeOf(app, name) < 0 and not has(" list text number bool db void secret signing_private encryption_private opaque csv_row json decimal ", " " + name + " "), "invalid type " + name)
+  sh = Shape(name, [], true)
+  for each j in range(pos + 1, line.stop)
+    parts = app.lines[j].parts
+    ensure(wordAt(parts, 1) == ":" and (len(parts.words) == 3 or (len(parts.words) == 5 and wordAt(parts, 2) == "list" and wordAt(parts, 3) == "of")), "expected field: type")
+    ty = parts.words[len(parts.words) - 1]
+    ensure(ty == "decimal" or ty == "text" or ty == "number" or ty == "bool" or (ty == "opaque" and app.tool) or shapeOf(app, ty) >= 2, "unknown field type " + ty)
+    if len(parts.words) == 5
+      ensure(ty != "bool", "invalid boolean list")
+      ty = "*" + ty
+    addField(sh, parts.words[0], kindOf(ty))
+  ensure(len(sh.fields) > 0, "empty record")
+  append(app.shapes, sh)
+  return true
+# The original TITUS parser provides a postfix tape. Materialise an indexed tree.
+type Node
+  op: text
+  value: text
+  children: list of number
+  start: number
+
+type Expr
+  t: Tokens
+  nodes: list of Node
+
+function tree(t)
+  tape = parse_tokens(t.kinds, t.words)
+  result = Expr(t, [])
+  for each j in range(0, len(tape))
+    if j == len(result.nodes) * 2
+      op = tape[j]
+      v = tape[j + 1]
+      arity = 0
+      if op == "atom"
+        k = zNum(v)
+        op = t.kinds[k]
+        v = t.words[k]
+      else
+        if op == "op" or op == "index"
+          arity = 2
+        if op == "un" or op == "field"
+          arity = 1
+        if op == "list" or op == "invoke"
+          arity = zNum(v)
+          if op == "invoke"
+            arity = arity + 1
+      rev = []
+      at = len(result.nodes)
+      for each n in range(0, arity)
+        ensure(at > 0, "missing operand")
+        append(rev, at - 1)
+        at = result.nodes[at - 1].start
+      node = Node(op, v, [], at)
+      for each n in range(0, arity)
+        append(node.children, rev[arity - n - 1])
+      append(result.nodes, node)
+  ensure(len(result.nodes) > 0 and result.nodes[len(result.nodes) - 1].start == 0, "invalid expression")
+  return result
+
+function plain(quoted)
+  ensure(zAt(quoted, 0) == """" and zSize(quoted) >= 2 and not has(quoted, "{{") and not has(quoted, "}}"), "expected fixed literal")
+  return zSlice(quoted, 1, zSize(quoted) - 1)
+
+function permission(app, typ, name)
+  ensure(locate(app.allowed, typ + " " + name) >= 0, "permission denied for " + typ + " " + name)
+  if typ == "database" and name == ":memory:"
+    return name
+  ensure(name != "" and name != "." and name != ".." and not has(name, "/") and not has(name, "\"), "use a named adjacent file")
+  return app.base + "/" + name
+
+function userCall(app, f, name, args)
+  return bindFunction(app, f, name, args, false)
+
+function bindFunction(app, f, name, args, asResponse)
+  defpos = getDef(app, name)
+  ensure(defpos >= 0, "unknown function " + name)
+  header = app.lines[defpos]
+  parts = header.parts
+  ensure((len(args) == 0 and len(parts.words) == 4) or (len(args) > 0 and len(parts.words) == 3 + len(args) * 2), "wrong argument count for " + name)
+  formal = len(args)
+  extra = [""]
+  if not app.tool and f.id == 0
+    for each n in f.ready
+      if locate(parts.words, n) < 0
+        used = false
+        for each j in range(defpos + 1, header.stop)
+          if locate(app.lines[j].parts.words, n) >= 0
+            used = true
+        if used
+          append(extra, n)
+          append(args, variable(f, n))
+  for each existing in app.procs
+    if existing.name == name and existing.argc == len(args) and existing.respond == asResponse
+      fits = true
+      for each j in range(0, len(args))
+        actual = f.regs[args[j]]
+        param = existing.regs[j]
+        if param.name != actual.name or (param.item != "" and actual.item != "" and param.item != actual.item)
+          fits = false
+      if fits
+        for each j in range(0, len(args))
+          sameType(existing.regs[j], f.regs[args[j]])
+        ensure(existing.result.name != "", "put a base return before recursion in " + name)
+        return emitOp(f, "call", existing.result, args, text(existing.id))
+  callee = newProc(app, name, len(args))
+  callee.respond = asResponse
+  for each i in range(0, len(args))
+    paramName = ""
+    if i < formal
+      paramName = parts.words[3 + i * 2]
+    else
+      paramName = extra[i - formal + 1]
+    ensure(identifier(paramName) and not isword(paramName) and locate(callee.names, paramName) == -1, "invalid parameter")
+    reg(callee, f.regs[args[i]], paramName)
+    ready(callee, paramName)
+  block(app, callee, defpos + 1, header.stop)
+  zLocation(f.line)
+  if callee.result.name == ""
+    callee.result = kindOf("void")
+    step(callee, "return", -1, [], "")
+  else
+    ensure(app.lines[header.stop - 1].indent == app.lines[defpos + 1].indent and app.lines[header.stop - 1].parts.words[0] == "return", "function must end with return: " + name)
+  return emitOp(f, "call", callee.result, args, text(callee.id))
+
+function asJson(app, f, x)
+  ty = f.regs[x].name
+  if ty == "text"
+    return emitOp(f, "builtin", kindOf("text"), [x], "zJsonEscape")
+  if ty == "json" or ty == "decimal" or ty == "csv_row"
+    return emitOp(f, "builtin", kindOf("text"), [x], "zEncode")
+  if ty == "number"
+    return showReg(f, x)
+  if ty == "bool"
+    result = literal(f, "false")
+    skip = step(f, "branch", -1, [x], "and")
+    step(f, "text", result, [], "true")
+    skip.target = len(f.ops)
+    return result
+  if ty == "list"
+    ensure(f.regs[x].item != "", "expected typed list for JSON")
+    parts = emitOp(f, "list", kindOf("*text"), [], "")
+    idx = integer(f, 0)
+    stop = emitOp(f, "length", kindOf("number"), [x], "")
+    startLoop = len(f.ops)
+    cond = binaryReg(f, "<", idx, stop)
+    done = step(f, "branch", -1, [cond], "and")
+    pushValue(f, parts, asJson(app, f, subscript(f, x, idx)))
+    again = step(f, "next", idx, [idx], "")
+    again.target = startLoop
+    done.target = len(f.ops)
+    return emitOp(f, "builtin", kindOf("text"), [parts], "zArray")
+  shape = shapeOf(app, ty)
+  ensure(shape >= 2, "JSON requires a serializable value")
+  start = literal(f, "{{")
+  separator = ""
+  for each field in app.shapes[shape].fields
+    prefix = literal(f, separator + zJsonEscape(field.name) + ":")
+    start = binaryReg(f, "+", start, prefix)
+    member = readField(app, f, x, field.name)
+    start = binaryReg(f, "+", start, asJson(app, f, member))
+    separator = ","
+  return binaryReg(f, "+", start, literal(f, "}}"))
+
+function invoke(app, f, name, args, fixed)
+  if has(" get_json post_json get_json_async post_json_async wait cancel wait_any get_json_many get_json_stream ", " " + name + " ")
+    return requestValue(app, f, name, args)
+  if has(" sign_many verify_many encrypt_many decrypt_many ", " " + name + " ")
+    return batchValue(app, f, name, args)
+  if name == "len" and len(args) == 1 and f.regs[args[0]].name == "json"
+    return emitOp(f, "builtin", kindOf("number"), args, "zDataLen")
+  if name == "csv_text"
+    ensure(len(args) == 1, "csv_text expects a list")
+    return emitOp(f, "builtin", kindOf("text"), [asJson(app, f, args[0])], "zCsvText")
+  if name == "write_csv"
+    ensure(len(args) == 2, "write_csv expects path and data")
+    value = invoke(app, f, "csv_text", [args[1]], "")
+    return invoke(app, f, "write_text", [args[0],value], fixed)
+  if name == "json_text"
+    ensure(len(args) == 1, "json_text needs a value")
+    return asJson(app, f, args[0])
+  if name == "write_json"
+    ensure(len(args) == 2, "write_json needs a file and data")
+    return invoke(app, f, "write_text", [args[0], asJson(app, f, args[1])], fixed)
+  if name == "read_csv" or name == "read_json"
+    loaded = invoke(app, f, "read_text", args, fixed)
+    if name == "read_csv"
+      return emitOp(f, "builtin", kindOf("*csv_row"), [loaded], "zCsv")
+    return emitOp(f, "builtin", kindOf("json"), [loaded], "zData")
+  if name == "csv_parse" or name == "json_parse"
+    ensure(len(args) == 1, "expected text to parse")
+    args = replaceArg(f, args, 0)
+    requireType(f, args[0], "text")
+    if name == "csv_parse"
+      return emitOp(f, "builtin", kindOf("*csv_row"), args, "zCsv")
+    return emitOp(f, "builtin", kindOf("json"), args, "zData")
+  if name == "number" and len(args) == 1 and f.regs[args[0]].name == "json"
+    return emitOp(f, "builtin", kindOf("number"), args, "zAsInt")
+  if name == "append"
+    ensure(len(args) == 2, "append needs two arguments")
+    return pushValue(f, args[0], args[1])
+  if name == "len"
+    ensure(len(args) == 1 and (f.regs[args[0]].name == "list" or f.regs[args[0]].name == "text"), "len needs list or text")
+    return emitOp(f, "length", kindOf("number"), args, "")
+  if name == "sum"
+    ensure(len(args) == 1, "sum needs one list")
+    requireType(f, args[0], "*number")
+    return emitOp(f, "sum", kindOf("number"), args, "")
+  if name == "text"
+    ensure(len(args) == 1, "text needs one argument")
+    return showReg(f, args[0])
+  if name == "secret"
+    ensure(len(args) == 1, "secret needs one argument")
+    return emitOp(f, "number", kindOf("secret"), [], "0")
+  if name == "ensure"
+    ensure(len(args) == 2, "ensure needs two arguments")
+    requireType(f, args[0], "bool")
+    requireType(f, args[1], "text")
+    if f.guarded
+      return emitOp(f, "builtin", kindOf("bool"), args, "zAssert")
+    return emitOp(f, "assert", kindOf("bool"), args, "")
+  if has(" write_text write_base64 read_base64 database file_sha256 read_text read_lines load_signing_keys load_encryption_keys save_key ", " " + name + " ")
+    ensure(fixed != "", "expected a literal resource name")
+    ty = "key"
+    ret = "bool"
+    if name == "database"
+      ty = "database"
+      ret = "db"
+    if name == "write_text" or name == "write_base64"
+      ty = "write"
+    if name == "read_base64" or name == "file_sha256" or name == "read_text" or name == "read_lines"
+      ty = "read"
+      ret = "text"
+      if name == "read_lines"
+        ret = "*text"
+    if name == "load_signing_keys"
+      ret = "signpair"
+    if name == "load_encryption_keys"
+      ret = "encpair"
+    if f.guarded and ty == "database" and locate(app.allowed, ty + " " + plain(fixed)) < 0
+      return emitOp(f, "builtin", kindOf("db"), [literal(f, "permission denied: add  allow database " + fixed)], "zDeny")
+    bound = literal(f, permission(app, ty, plain(fixed)))
+    if ty == "write"
+      ensure(len(args) == 2, "expected file name and text")
+      requireType(f, args[1], "text")
+      return emitOp(f, "builtin", kindOf(ret), [bound, args[1]], name)
+    if name == "save_key"
+      ensure(len(args) == 2 and (f.regs[args[1]].name == "signing_private" or f.regs[args[1]].name == "encryption_private"), "save_key needs private key")
+      return emitOp(f, "builtin", kindOf(ret), [bound, args[1]], name)
+    ensure(len(args) == 1, "expected one argument")
+    return emitOp(f, "builtin", kindOf(ret), [bound], name)
+  if name == "range"
+    ensure(len(args) == 2, "expected two range bounds")
+    requireType(f, args[0], "number")
+    requireType(f, args[1], "number")
+    return emitOp(f, "range", kindOf("*number"), args, "")
+  for each lib in app.imports
+    if lib.name == name
+      ensure(len(lib.ins) == len(args), "argument count for " + name)
+      for each i in range(0, len(args))
+        if lib.ins[i] == "text"
+          args = replaceArg(f, args, i)
+        requireType(f, args[i], lib.ins[i])
+      return emitOp(f, "builtin", kindOf(lib.result), args, name)
+  id = shapeOf(app, name)
+  if id >= 0
+    sh = app.shapes[id]
+    ensure(sh.mutable and len(args) == len(sh.fields), "constructor arguments for " + name)
+    for each i in range(0, len(args))
+      if sh.fields[i].kind.name == "number" and f.regs[args[i]].name == "decimal"
+        ensure(false, "use a decimal field for a decimal value")
+      sameType(sh.fields[i].kind, f.regs[args[i]])
+    return emitOp(f, "record", kindOf(name), args, "")
+  return userCall(app, f, name, args)
+
+function renderLiteral(app, f, raw)
+  s = zSlice(raw, 1, zSize(raw) - 1)
+  if not has(s, "{{") and not has(s, "}}")
+    return literal(f, s)
+  result = literal(f, "")
+  skipped = 0
+  for each i in range(0, zSize(s))
+    if i >= skipped
+      ch = zAt(s, i)
+      if ch == "{{" or ch == "}}"
+        if i > skipped
+          result = binaryReg(f, "+", result, literal(f, zSlice(s, skipped, i)))
+        if zAt(s, i + 1) == ch
+          result = binaryReg(f, "+", result, literal(f, ch))
+          skipped = i + 2
+        else
+          end = zFind(s, "}}", i + 1)
+          ensure(ch == "{{" and end > i + 1, "unpaired brace")
+          inner = scan(zSlice(s, i + 1, end))
+          result = binaryReg(f, "+", result, showReg(f, expression(app, f, inner)))
+          skipped = end + 1
+  if skipped < zSize(s)
+    result = binaryReg(f, "+", result, literal(f, zSlice(s, skipped, zSize(s))))
+  return result
+
+function lower(app, f, e, id)
+  node = e.nodes[id]
+  op = node.op
+  v = node.value
+  children = node.children
+  if op == "num"
+    if has(v, ".")
+      return emitOp(f, "builtin", kindOf("decimal"), [literal(f, v)], "zFloat")
+    return integer(f, zNum(v))
+  if op == "str"
+    return renderLiteral(app, f, v)
+  if op == "reserved"
+    ensure(v == "true" or v == "false", "invalid atom")
+    return emitOp(f, "boolean", kindOf("bool"), [], v)
+  if op == "name"
+    return variable(f, v)
+  if op == "list"
+    out = emitOp(f, "list", Kind("list", ""), [], "")
+    for each i in children
+      pushValue(f, out, lower(app, f, e, i))
+    return out
+  if op == "invoke"
+    fn = e.nodes[children[0]]
+    ensure(fn.op == "name", "expected a function name")
+    args = []
+    fixed = ""
+    if len(children) > 1 and e.nodes[children[1]].op == "str"
+      fixed = e.nodes[children[1]].value
+    if fn.value == "serve_json"
+      return serveValue(app, f, e, children)
+    if fn.value == "sum" and len(children) == 2
+      item = e.nodes[children[1]]
+      if item.op == "invoke" and len(item.children) == 3 and e.nodes[item.children[0]].op == "name" and e.nodes[item.children[0]].value == "range"
+        lo = lower(app, f, e, item.children[1])
+        hi = lower(app, f, e, item.children[2])
+        requireType(f, lo, "number")
+        requireType(f, hi, "number")
+        return emitOp(f, "series", kindOf("number"), [lo, hi], "")
+    for each i in range(1, len(children))
+      append(args, lower(app, f, e, children[i]))
+    return invoke(app, f, fn.value, args, fixed)
+  a = lower(app, f, e, children[0])
+  if op == "field"
+    return readField(app, f, a, v)
+  if op == "un"
+    if v == "not"
+      requireType(f, a, "bool")
+      return emitOp(f, "not", kindOf("bool"), [a], "")
+    return binaryReg(f, "-", integer(f, 0), a)
+  if op == "op" and (v == "and" or v == "or")
+    requireType(f, a, "bool")
+    dest = emitOp(f, "copy", kindOf("bool"), [a], "")
+    skip = step(f, "branch", -1, [a], v)
+    rhs = lower(app, f, e, children[1])
+    requireType(f, rhs, "bool")
+    step(f, "copy", dest, [rhs], "")
+    skip.target = len(f.ops)
+    return dest
+  b = lower(app, f, e, children[1])
+  if op == "index"
+    return subscript(f, a, b)
+  return binaryReg(f, v, a, b)
+
+function expression(app, f, t)
+  if len(t.words) == 0
+    ensure(false, "expected an expression")
+    return -1
+  e = tree(t)
+  return lower(app, f, e, len(e.nodes) - 1)
+type Query
+  verb: text
+  statement: text
+  params: list of text
+
+function quotedEnd(s, i)
+  mark = zAt(s, i)
+  if mark == "["
+    mark = "]"
+  skip = i
+  for each j in range(i + 1, zSize(s))
+    if j > skip
+      ch = zAt(s, j)
+      ensure(ch != "{{" and ch != "}}", "remove SQL quotes around values")
+      if ch == mark
+        if mark == "]" or zAt(s, j + 1) != mark
+          return j + 1
+        skip = j + 1
+  ensure(false, "unterminated SQL quote")
+  return -1
+
+function sqlParts(s)
+  q = Query("", "", [])
+  words = []
+  skip = 0
+  for each i in range(0, zSize(s))
+    if i == skip
+      ch = zAt(s, i)
+      next = zAt(s, i + 1)
+      skip = i + 1
+      if (ch == "-" and next == "-") or (ch == "/" and next == "*")
+        if ch == "-"
+          skip = zFind(s, zChar(10), i + 2)
+          if skip < 0
+            skip = zSize(s)
+          else
+            skip = skip + 1
+        else
+          skip = zFind(s, "*/", i + 2) + 2
+          ensure(skip >= 2, "unfinished SQL comment")
+        q.statement = q.statement + " "
+      else
+        if ch == "{{"
+          end = zFind(s, "}}", i + 1)
+          ensure(end > i + 1, "invalid SQL binding")
+          append(q.params, zSlice(s, i + 1, end))
+          q.statement = q.statement + "?"
+          skip = end + 1
+        else
+          ensure(not has("}}?$:@", ch), "use a TITUS SQL binding")
+          if ch == ";"
+            ensure(zTrim(zSlice(s, skip, zSize(s))) == "", "one SQL statement per block")
+            skip = zSize(s)
+          else
+            if has("'""[`", ch)
+              skip = quotedEnd(s, i)
+            if letter(ch)
+              skip = endWord(s, i, true)
+              append(words, zLower(zSlice(s, i, skip)))
+            q.statement = q.statement + zSlice(s, i, skip)
+  ensure(len(words) > 0 and not has(zLower(q.statement), "__titus_once_v1"), "empty or reserved SQL")
+  q.verb = words[0]
+  ensure(has(" select insert update delete create drop ", " " + q.verb + " ") and locate(words, "returning") < 0, "unsupported SQL statement")
+  if q.verb == "create" or q.verb == "drop"
+    ensure(len(words) >= 2 and words[1] == "table" and locate(words, "as") < 0 and len(q.params) == 0, "use explicit table columns")
+  return q
+
+function prepareQuery(app, f, line, onceDb)
+  q = sqlParts(line.query)
+  t = line.parts
+  end = len(t.words) - 2
+  ensure(end >= 0 and t.kinds[end] == "name", "expected database before sql")
+  dbvar = requireType(f, variable(f, t.words[end]), "db")
+  if onceDb >= 0
+    ensure(end == 0 and dbvar == onceDb and (q.verb == "insert" or q.verb == "delete" or q.verb == "update"), "once requires writes on one database")
+  args = [dbvar]
+  for each item in q.params
+    path = zSplit(item, ".")
+    val = variable(f, zTrim(path[0]))
+    for each i in range(1, len(path))
+      val = readField(app, f, val, zTrim(path[i]))
+    if f.regs[val].name == "json"
+      val = emitOp(f, "builtin", kindOf("text"), [val], "zSqlAtom")
+    ensure(f.regs[val].name == "text" or f.regs[val].name == "number", "bind a number or text")
+    append(args, val)
+  dest = -1
+  if q.verb != "create"
+    cols = [""]
+    if q.verb == "select" and len(q.params) == 0 and externalRead(app)
+      cols = zSchemaRead(q.statement)
+      if len(cols) == 0
+        cols = lateColumns(q.statement)
+    else
+      cols = zSchema(q.statement, false)
+    if q.verb == "select"
+      ensure(len(cols) > 0, "SELECT needs columns")
+      sh = Shape("@", [], false)
+      for each i in range(0, len(cols))
+        if i == len(sh.fields) * 2
+          fieldType = cols[i + 1]
+          if fieldType == "atom"
+            fieldType = "text"
+          addField(sh, cols[i], kindOf(fieldType))
+          sh.name = sh.name + cols[i + 1] + ":" + cols[i] + ";"
+      if shapeOf(app, sh.name) == -1
+        append(app.shapes, sh)
+      dest = reg(f, Kind("list", sh.name), "")
+    else
+      ensure(len(cols) == 0, "unexpected result columns")
+  return Op("query", dest, args, q.statement, -1, line.n)
+
+function transaction(app, f, pos, start)
+  line = app.lines[pos]
+  t = line.parts
+  e = tree(subTokens(t, start, len(t.words)))
+  node = e.nodes[len(e.nodes) - 1]
+  ensure(node.op == "invoke" and len(node.children) == 4 and e.nodes[node.children[0]].value == "once", "expected once(db, scope, request)")
+  dbnode = e.nodes[node.children[1]]
+  ensure(dbnode.op == "name" and line.stop > pos + 1, "expected transaction body and named database")
+  dbid = requireType(f, variable(f, dbnode.value), "db")
+  scope = requireType(f, lower(app, f, e, node.children[2]), "text")
+  key = requireType(f, textArgument(f, lower(app, f, e, node.children[3])), "text")
+  plans = []
+  for each j in range(pos + 1, line.stop)
+    ensure(app.lines[j].query != "", "expected SQL write inside once")
+    append(plans, prepareQuery(app, f, app.lines[j], dbid))
+  status = literal(f, "replay")
+  step(f, "digest", -1, [], "")
+  for each q in plans
+    step(f, "hash", -1, q.args, q.data)
+  begin = Op("begin", -1, [dbid, scope, key], "", -1, line.n)
+  if f.guarded
+    started = emitOp(f, "builtin", kindOf("bool"), [dbid, scope, key], "zTryBegin")
+    begin = step(f, "branch", -1, [started], "and")
+  else
+    append(f.ops, begin)
+  step(f, "text", status, [], "applied")
+  checks = []
+  for each q in plans
+    if f.guarded
+      emitOp(f, "builtin", kindOf("bool"), [integer(f, 1)], "zGuardWrite")
+    append(f.ops, q)
+    if f.guarded
+      errorEdge(f)
+    if start == 2
+      append(checks, step(f, "changed", status, [dbid], ""))
+    else
+      step(f, "one", -1, [dbid], "")
+  step(f, "commit", -1, [], "")
+  begin.target = len(f.ops)
+  for each test in checks
+    test.target = len(f.ops)
+  if start == 2
+    putName(f, t.words[0], status)
+  return true
+
+# A separate reader may use a named database prepared by an importer.
+# Only simple name projections qualify. Validate actual names and values at run time.
+function externalRead(app)
+  for each grant in app.allowed
+    if zFind(grant, "database ", 0) == 0 and grant != "database :memory:"
+      return true
+  return false
+
+function lateColumns(s)
+  t = scan(s)
+  names = []
+  pos = 1
+  for each i in range(1, len(t.words))
+    if i == pos
+      ensure(identifier(t.words[i]), "expected SQL column")
+      append(names, t.words[i])
+      append(names, "atom")
+      if zLower(wordAt(t, i + 1)) == "from"
+        ensure(i + 2 < len(t.words) and identifier(t.words[i + 2]), "expected SQL table")
+        if len(t.words) > i + 3
+          ensure(len(t.words) == i + 6 and zLower(t.words[i + 3]) == "order" and zLower(t.words[i + 4]) == "by" and identifier(t.words[i + 5]), "external SQL needs simple named columns")
+        return names
+      ensure(wordAt(t, i + 1) == ",", "expected SQL columns")
+      pos = i + 2
+  ensure(false, "expected SQL projection")
+  return names
+# The catch block receives only variables available before entering try.
+function guardedBlock(app, f, pos, end)
+  entry = app.lines[pos]
+  handler = entry.stop
+  ensure(len(entry.parts.words) == 1 and handler > pos + 1 and handler < end, "expected try body and catch")
+  line = app.lines[handler]
+  ensure(wordAt(line.parts, 0) == "catch" and len(line.parts.words) == 2 and line.stop > handler + 1, "expected catch name and body")
+  saved = f.traps
+  parent = f.guarded
+  before = copyNames(f.ready)
+  f.guarded = true
+  f.traps = []
+  block(app, f, pos + 1, handler)
+  after = f.ready
+  done = step(f, "jump", -1, [], "")
+  for each edge in f.traps
+    edge.target = len(f.ops)
+  f.traps = saved
+  f.guarded = parent
+  f.ready = before
+  f.line = line.n
+  putName(f, line.parts.words[1], emitOp(f, "builtin", kindOf("text"), [], "zError"))
+  block(app, f, handler + 1, line.stop)
+  done.target = len(f.ops)
+  common = []
+  for each n in after
+    if locate(f.ready, n) >= 0
+      append(common, n)
+  f.ready = common
+  return line.stop
+
+function textArgument(f, x)
+  if f.regs[x].name == "json"
+    return emitOp(f, "builtin", kindOf("text"), [x], "zAsText")
+  return x
+
+function replaceArg(f, args, index)
+  if f.regs[args[index]].name != "json"
+    return args
+  result = []
+  for each i in range(0, len(args))
+    if i == index
+      append(result, textArgument(f, args[i]))
+    else
+      append(result, args[i])
+  return result
+
+function origins(app, f)
+  values = []
+  for each grant in app.allowed
+    if zFind(grant, "network ", 0) == 0
+      append(values, zSlice(grant, 8, zSize(grant)))
+  ensure(len(values) > 0, "permission denied for network")
+  return literal(f, zGlue(values, zChar(10)))
+
+function requestValue(app, f, name, args)
+  if name == "wait_any" or name == "cancel"
+    ensure(len(args) == 1, "expected pending requests")
+    if name == "cancel"
+      return emitOp(f, "builtin", kindOf("bool"), [requireType(f, args[0], "future")], "zCancel")
+    return emitOp(f, "builtin", kindOf("number"), [requireType(f, args[0], "*future")], "zWaitAny")
+  if name == "wait"
+    ensure(len(args) == 1, "wait expects one request")
+    return emitOp(f, "builtin", kindOf("json"), [requireType(f, args[0], "future")], "zAwait")
+  allowed = origins(app, f)
+  if name == "get_json_many"
+    ensure(len(args) == 1, "get_json_many expects a list of URLs")
+    sameType(f.regs[args[0]], kindOf("*text"))
+    return emitOp(f, "builtin", Kind("list", "json"), [args[0], allowed], "zMany")
+  if name == "get_json_stream"
+    if len(args) == 1
+      append(args, integer(f, 4))
+    ensure(len(args) == 2, "get_json_stream expects URLs and concurrency")
+    requireType(f, args[0], "*text")
+    requireType(f, args[1], "number")
+    return emitOp(f, "builtin", kindOf("stream"), [args[0], args[1], allowed], "zStream")
+  post = name == "post_json" or name == "post_json_async"
+  ensure((post and len(args) == 2) or (not post and len(args) == 1), "wrong HTTP argument count")
+  url = requireType(f, args[0], "text")
+  data = literal(f, "")
+  if post
+    data = asJson(app, f, args[1])
+  if name == "post_json_async" or name == "get_json_async"
+    return emitOp(f, "builtin", kindOf("future"), [url, data, allowed], "zStart")
+  return emitOp(f, "builtin", kindOf("json"), [url, data, allowed], "zGet")
+
+function responseValue(app, f, x)
+  id = shapeOf(app, f.regs[x].name)
+  status = integer(f, 200)
+  data = x
+  if id >= 2 and fieldAt(app.shapes[id], "status") >= 0 and fieldAt(app.shapes[id], "data") >= 0
+    status = requireType(f, readField(app, f, x, "status"), "number")
+    data = readField(app, f, x, "data")
+  return emitOp(f, "builtin", kindOf("text"), [status, asJson(app, f, data)], "zResponse")
+
+function serveValue(app, f, e, children)
+  ensure(f.id == 0 and (len(children) == 4 or len(children) == 3), "serve_json expects a listener, a handler and a limit")
+  endpoint = e.nodes[children[1]]
+  handler = e.nodes[children[2]]
+  ensure(endpoint.op == "str" and handler.op == "name", "expected fixed origin and handler name")
+  url = plain(endpoint.value)
+  ensure(locate(app.allowed, "listen " + url) >= 0, "permission denied for listener")
+  limit = integer(f, 0)
+  if len(children) == 4
+    limit = requireType(f, lower(app, f, e, children[3]), "number")
+  listener = emitOp(f, "builtin", kindOf("listener"), [literal(f, url), limit], "zListen")
+  begin = len(f.ops)
+  req = emitOp(f, "builtin", kindOf("json"), [listener], "zAccept")
+  available = emitOp(f, "builtin", kindOf("bool"), [req], "zRequest")
+  done = step(f, "branch", -1, [available], "and")
+  reply = bindFunction(app, f, handler.value, [req], true)
+  requireType(f, reply, "text")
+  emitOp(f, "builtin", kindOf("bool"), [listener, reply], "zReply")
+  again = step(f, "jump", -1, [], "")
+  again.target = begin
+  done.target = len(f.ops)
+  return emitOp(f, "builtin", kindOf("bool"), [listener], "zStop")
+
+function batchValue(app, f, name, args)
+  if name == "verify_many"
+    ensure(len(args) == 4, "verify_many expects messages, proofs, public key and worker count")
+  else
+    ensure(len(args) == 3, "expected a batch, key and worker count")
+  requireType(f, args[0], "*text")
+  requireType(f, args[len(args) - 1], "number")
+  if name == "verify_many"
+    requireType(f, args[1], "*text")
+    requireType(f, args[2], "text")
+    return emitOp(f, "builtin", Kind("list", "bool"), args, "zCheckBatch")
+  if name == "sign_many"
+    requireType(f, args[1], "signing_private")
+    return emitOp(f, "builtin", kindOf("*text"), args, "zSignBatch")
+  if name == "encrypt_many"
+    requireType(f, args[1], "text")
+    return emitOp(f, "builtin", kindOf("*text"), args, "zSealBatch")
+  requireType(f, args[1], "encryption_private")
+  return emitOp(f, "builtin", kindOf("*text"), args, "zOpenBatch")
+# A block may only export bindings defined on every incoming path.
+function copyNames(names)
+  out = []
+  for each n in names
+    append(out, n)
+  return out
+
+function checkIf(app, f, pos, end)
+  line = app.lines[pos]
+  t = line.parts
+  cond = expression(app, f, subTokens(t, 1, len(t.words)))
+  requireType(f, cond, "bool")
+  branch = step(f, "branch", -1, [cond], "and")
+  before = copyNames(f.ready)
+  block(app, f, pos + 1, line.stop)
+  after = f.ready
+  f.ready = before
+  next = line.stop
+  if next < end and app.lines[next].parts.words[0] == "else"
+    jump = step(f, "jump", -1, [], "")
+    branch.target = len(f.ops)
+    ensure(len(app.lines[next].parts.words) == 1 and app.lines[next].stop > next + 1, "invalid else")
+    block(app, f, next + 1, app.lines[next].stop)
+    jump.target = len(f.ops)
+    both = []
+    for each id in after
+      if locate(f.ready, id) >= 0
+        append(both, id)
+    f.ready = both
+    return app.lines[next].stop
+  branch.target = len(f.ops)
+  return next
+
+# The index must be new and the only operation must add it to a zeroed accumulator.
+function foldSeries(app, f, pos, first, limit)
+  line = app.lines[pos]
+  if pos == 0 or line.stop != pos + 2
+    return false
+  indexName = line.parts.words[2]
+  if not identifier(indexName) or isword(indexName) or locate(f.names, indexName) >= 0
+    return false
+  init = app.lines[pos - 1]
+  body = app.lines[pos + 1]
+  if init.indent != line.indent or init.stop != pos or len(init.parts.words) != 3 or len(body.parts.words) != 5
+    return false
+  a = init.parts.words
+  b = body.parts.words
+  if a[1] != "=" or a[2] != "0" or b[0] != a[0] or b[1] != "=" or b[3] != "+"
+    return false
+  if not ((b[2] == a[0] and b[4] == indexName) or (b[4] == a[0] and b[2] == indexName))
+    return false
+  dest = requireType(f, variable(f, a[0]), "number")
+  reg(f, kindOf("number"), indexName)
+  f.line = body.n
+  step(f, "series", dest, [first, limit], "")
+  return true
+
+function checkLoop(app, f, pos)
+  line = app.lines[pos]
+  t = line.parts
+  ensure(wordAt(t, 1) == "each" and wordAt(t, 3) == "in", "expected for each name in values")
+  e = tree(subTokens(t, 4, len(t.words)))
+  node = e.nodes[len(e.nodes) - 1]
+  interval = node.op == "invoke" and e.nodes[node.children[0]].op == "name" and e.nodes[node.children[0]].value == "range"
+  idx = integer(f, 0)
+  seq = -1
+  limit = -1
+  if interval
+    ensure(len(node.children) == 3, "expected two range bounds")
+    first = requireType(f, lower(app, f, e, node.children[1]), "number")
+    limit = requireType(f, lower(app, f, e, node.children[2]), "number")
+    if foldSeries(app, f, pos, first, limit)
+      return true
+    limit = emitOp(f, "copy", f.regs[limit], [limit], "")
+    step(f, "copy", idx, [first], "")
+  else
+    seq = lower(app, f, e, len(e.nodes) - 1)
+    ensure(has(" list stream json ", " " + f.regs[seq].name + " "), "expected an iterable list")
+    seq = emitOp(f, "copy", f.regs[seq], [seq], "")
+  before = copyNames(f.ready)
+  begin = len(f.ops)
+  if not interval
+    if f.regs[seq].name == "json"
+      limit = emitOp(f, "builtin", kindOf("number"), [seq], "zDataLen")
+    else
+      limit = emitOp(f, "length", kindOf("number"), [seq], "")
+  cond = binaryReg(f, "<", idx, limit)
+  done = step(f, "branch", -1, [cond], "and")
+  value = idx
+  if not interval
+    if f.regs[seq].name == "stream"
+      value = emitOp(f, "builtin", kindOf("json"), [seq, idx], "zNextHttp")
+    else
+      value = subscript(f, seq, idx)
+  putName(f, t.words[2], value)
+  block(app, f, pos + 1, line.stop)
+  again = step(f, "next", idx, [idx], "")
+  again.target = begin
+  done.target = len(f.ops)
+  f.ready = before
+  return true
+
+function simple(app, f, line)
+  t = line.parts
+  head = t.words[0]
+  size = len(t.words)
+  eq = locate(t.words, "=")
+  start = eq + 1
+  if head == "return" or head == "print"
+    start = 1
+    ensure(size > 1 and eq < 0, "expected expression")
+  value = -1
+  if line.query != ""
+    ensure(size == start + 2, "expected a single database name")
+    q = prepareQuery(app, f, line, -1)
+    append(f.ops, q)
+    value = q.out
+  else
+    ensure(start < size, "missing right hand side")
+    value = expression(app, f, subTokens(t, start, size))
+  if head == "return"
+    ensure(f.id > 0 and value >= 0 and f.regs[value].name != "void", "invalid return")
+    if f.respond
+      value = responseValue(app, f, value)
+    if f.result.name == ""
+      f.result = f.regs[value]
+    sameType(f.result, f.regs[value])
+    step(f, "return", -1, [value], "")
+  if head == "print"
+    ensure(value >= 0, "expected a printable value")
+    step(f, "print", -1, [showReg(f, value)], "")
+  if eq >= 0
+    ensure(value >= 0, "missing assignment value")
+    if eq == 1
+      putName(f, head, value)
+    else
+      ensure(eq >= 3 and wordAt(t, eq - 2) == ".", "expected field assignment")
+      obj = expression(app, f, subTokens(t, 0, eq - 2))
+      id = shapeOf(app, f.regs[obj].name)
+      ensure(id >= 0 and app.shapes[id].mutable, "immutable record")
+      sh = app.shapes[id]
+      index = fieldAt(sh, t.words[eq - 1])
+      ensure(index >= 0, "unknown field")
+      sameType(sh.fields[index].kind, f.regs[value])
+      step(f, "set", -1, [obj, value], text(index))
+  if eq < 0 and head != "return" and head != "print" and line.query == ""
+    ensure(wordAt(t, 1) == "(", "statement has no effect")
+  return true
+
+function block(app, f, start, end)
+  if start == end
+    return true
+  next = start
+  for each pos in range(start, end)
+    if pos == next
+      line = app.lines[pos]
+      zLocation(line.n)
+      f.line = line.n
+      t = line.parts
+      head = t.words[0]
+      next = line.stop
+      if head == "type" or head == "function" or head == "allow"
+        ensure(line.indent == 0, "declaration must be at top level")
+      else
+        if head == "if"
+          ensure(next > pos + 1, "if requires a body")
+          next = checkIf(app, f, pos, end)
+        else
+          if head == "for"
+            ensure(next > pos + 1, "loop requires a body")
+            checkLoop(app, f, pos)
+          else
+            if head == "once" or (wordAt(t, 1) == "=" and wordAt(t, 2) == "once")
+              transaction(app, f, pos, locate(t.words, "once"))
+            else
+              if head == "try"
+                next = guardedBlock(app, f, pos, end)
+              else
+                ensure(next == pos + 1, "unsupported statement " + head)
+                simple(app, f, line)
+  return true
+
+function modules(source, base)
+  lines = scanProgram(source)
+  names = [""]
+  joined = Source([]).rows
+  for each line in lines
+    tokens = line.parts
+    if line.indent == 0 and wordAt(tokens, 0) == "use"
+      zLocation(line.n)
+      ensure(len(tokens.words) == 2 and tokens.kinds[1] == "name", "expected use NAME")
+      name = tokens.words[1]
+      ensure(locate(names, name) < 0 and len(names) <= 64, "invalid or repeated module")
+      append(names, name)
+      lock = zData(zLoad(base + "/titus.lock"))
+      expected = zAsText(zPick(lock, name))
+      raw = zModule(base, name)
+      ensure(zTextHash(raw) == expected, "module changed since installation")
+      body = scanProgram(raw)
+      ensure(len(body) > 0, "empty module")
+      for each l in body
+        ensure(l.indent > 0 or l.parts.words[0] == "type" or l.parts.words[0] == "function", "modules can only declare types and functions")
+        append(joined, l)
+    else
+      append(joined, line)
+  if len(names) > 0
+    for each i in range(0, len(joined))
+      joined[i].stop = finish(joined, i)
+  return joined
+
+function checkSource(source, base, tool)
+  app = App(modules(source, base), [], [], [], [], [], tool, base)
+  standard(app)
+  for each pos in range(0, len(app.lines))
+    line = app.lines[pos]
+    zLocation(line.n)
+    t = line.parts
+    head = t.words[0]
+    if line.indent == 0
+      if head == "function"
+        name = wordAt(t, 1)
+        ensure(line.stop > pos + 1 and identifier(name) and not isword(name) and wordAt(t, 2) == "(" and wordAt(t, len(t.words) - 1) == ")" and getDef(app, name) < 0, "bad function declaration")
+        cursor = 3
+        for each j in range(3, len(t.words) - 1)
+          if j == cursor
+            ensure(t.kinds[j] == "name" and (wordAt(t, j + 1) == "," or wordAt(t, j + 1) == ")"), "invalid parameter")
+            cursor = cursor + 2
+        append(app.defs, pos)
+      if head == "type"
+        addRecord(app, pos)
+      if head == "allow"
+        ensure(len(t.words) == 3 and has(" database key read write listen network ", " " + t.words[1] + " "), "unsupported permission")
+        if t.words[1] == "listen" or t.words[1] == "network"
+          ensure(zOrigin(plain(t.words[2]), t.words[1] == "listen"), "expected a local HTTP origin")
+        append(app.allowed, t.words[1] + " " + plain(t.words[2]))
+    if line.query != ""
+      q = sqlParts(line.query)
+      if q.verb == "create"
+        zSchema(q.statement, true)
+  main = newProc(app, "@entry", 0)
+  block(app, main, 0, len(app.lines))
+  for each index in app.defs
+    defline = app.lines[index]
+    zLocation(defline.n)
+    seen = false
+    for each fun in app.procs
+      if fun.name == defline.parts.words[1]
+        seen = true
+    ensure(seen, "type inference requires a call to " + defline.parts.words[1])
+  zClear()
+  return app
+# Object registers own one reference. Each function has one cleanup path.
+function suffix(f, i)
+  if objectType(f.regs[i])
+    return "o"
+  return "i"
+
+function slot(f, i)
+  if objectType(f.regs[i])
+    return "p[" + text(i) + "]"
+  return "v" + text(i)
+
+function cType(k)
+  if objectType(k)
+    return "Obj *"
+  return "N "
+
+function signature(f)
+  params = []
+  for each i in range(0, f.argc)
+    append(params, cType(f.regs[i]) + "a" + text(i))
+  if len(params) == 0
+    append(params, "void")
+  return "static " + cType(f.result) + "fn" + text(f.id) + "(" + zGlue(params, ",") + ")"
+
+function storeC(f, i, value)
+  if objectType(f.regs[i])
+    return "rt_put(&" + slot(f, i) + "," + value + ");"
+  return slot(f, i) + "=" + value + ";"
+
+function commaArgs(f, indices)
+  args = []
+  for each i in indices
+    append(args, slot(f, i))
+  return zGlue(args, ",")
+
+function valueC(f, op, a, b, lineNo)
+  name = op.name
+  d = op.data
+  if name == "number"
+    return d + "LL"
+  if name == "boolean"
+    return d
+  if name == "text"
+    return "rt_literal(" + zQuote(d) + ")"
+  if name == "copy"
+    if objectType(f.regs[op.out])
+      return "rt_copy(" + a + ")"
+    return a
+  if name == "math"
+    fn = "rt_times"
+    if d == "+"
+      fn = "rt_plus"
+    if d == "-"
+      fn = "rt_minus"
+    return fn + "(" + a + "," + b + "," + text(lineNo) + ")"
+  if name == "compare"
+    if f.regs[op.args[0]].name == "text"
+      neg = ""
+      if d == "!="
+        neg = "!"
+      return neg + "rt_equal(" + a + "," + b + ")"
+    return a + d + b
+  if name == "not"
+    return "!" + a
+  if name == "concat"
+    return "rt_join(" + a + "," + b + ")"
+  if name == "format"
+    if d == "list"
+      return "rt_show_list(" + a + ")"
+    return "rt_" + d + "(" + a + ")"
+  if name == "field" or name == "index"
+    key = b
+    if name == "field"
+      key = d
+    return "rt_get_" + suffix(f, op.out) + "(" + a + "," + key + ")"
+  if name == "list"
+    return "rt_list()"
+  if name == "builtin"
+    return "r_" + d + "(" + commaArgs(f, op.args) + ")"
+  if name == "call"
+    return "fn" + d + "(" + commaArgs(f, op.args) + ")"
+  if name == "assert"
+    return "rt_ensure(" + a + "," + b + ")"
+  ensure(name == "length" or name == "range" or name == "sum" or name == "series", "unhandled opcode " + name)
+  return "rt_" + name + "(" + commaArgs(f, op.args) + ")"
+
+# Use scalar vectors for single columns when the only consumers read a
+# field or count rows. Retain the full layout if the list escapes.
+function projectColumn(f, i)
+  q = f.ops[i]
+  layout = f.regs[q.out].item
+  if has(layout, "atom:") or len(zSplit(layout, ";")) != 2 or i + 1 >= len(f.ops)
+    return false
+  binding = f.ops[i + 1]
+  if binding.name != "copy" or binding.args[0] != q.out or binding.out < f.argc
+    return false
+  value = binding.out
+  reads = []
+  lengths = []
+  for each j in range(0, len(f.ops))
+    op = f.ops[j]
+    if op.out == value and j != i + 1
+      return false
+    for each arg in op.args
+      if arg == value and op.name == "length"
+        append(lengths, j)
+      if arg == value and op.name != "length"
+        if op.name != "index" or j + 1 >= len(f.ops)
+          return false
+        get = f.ops[j + 1]
+        if get.name != "field" or get.args[0] != op.out or get.data != "0"
+          return false
+        append(reads, j)
+  # Fuse only an adjacent, unconditional, single use. Keep the original
+  # layout ID for schema checks and propagate the original index error line.
+  if len(reads) == 1 and len(lengths) == 0 and reads[0] == i + 3
+    zero = f.ops[i + 2]
+    at = f.ops[i + 3]
+    getFirst = f.ops[i + 4]
+    if zero.name == "number" and zero.data == "0" and zero.out == at.args[1]
+      q.name = "first"
+      q.target = q.out
+      q.out = getFirst.out
+      append(q.args, getFirst.line)
+      binding.name = "skip"
+      zero.name = "skip"
+      at.name = "skip"
+      getFirst.name = "skip"
+      return true
+  if len(lengths) == 1 and len(reads) == 0 and lengths[0] == i + 2
+    size = f.ops[i + 2]
+    q.name = "count"
+    q.target = q.out
+    q.out = size.out
+    binding.name = "skip"
+    size.name = "skip"
+    return true
+  q.name = "column"
+  for each j in reads
+    accessOp = f.ops[j]
+    get = f.ops[j + 1]
+    get.name = "index"
+    get.args = accessOp.args
+    accessOp.name = "skip"
+  return true
+
+function queryC(out, f, op, a)
+  if op.name == "hash"
+    append(out, "rt_query(" + zQuote(op.data) + ");")
+  else
+    append(out, "rt_stmt(" + a + "," + zQuote(op.data) + ");")
+  stop = len(op.args)
+  if op.name == "first"
+    stop = stop - 1
+  for each i in range(1, stop)
+    x = op.args[i]
+    if op.name == "hash"
+      append(out, "rt_hash_" + suffix(f, x) + "(" + slot(f, x) + ");")
+    else
+      append(out, "rt_bind_" + suffix(f, x) + "(" + text(i) + "," + slot(f, x) + ");")
+  if op.name == "count"
+    append(out, storeC(f, op.out, "rt_count(" + a + "," + zQuote(f.regs[op.target].item) + ")"))
+  if op.name == "first"
+    append(out, storeC(f, op.out, "rt_first_" + suffix(f, op.out) + "(" + a + "," + zQuote(f.regs[op.target].item) + "," + text(op.args[stop]) + ")"))
+  if op.name == "query" or op.name == "column"
+    if op.out < 0
+      append(out, "rt_execute(" + a + ");")
+    else
+      reader = "rt_rows("
+      if op.name == "column"
+        reader = "rt_column("
+      append(out, storeC(f, op.out, reader + a + "," + zQuote(f.regs[op.out].item) + ")"))
+  return true
+
+function statementC(out, f, op, lineNo)
+  name = op.name
+  a = ""
+  b = ""
+  if len(op.args) >= 1
+    a = slot(f, op.args[0])
+  if len(op.args) >= 2
+    b = slot(f, op.args[1])
+  jump = "goto L" + text(op.target) + ";"
+  if name == "jump"
+    append(out, jump)
+    return true
+  if name == "branch"
+    if op.data == "and"
+      a = "!" + a
+    append(out, "if(" + a + ")" + jump)
+    return true
+  if name == "next"
+    append(out, a + "=rt_plus(" + a + ",1," + text(lineNo) + ");" + jump)
+    return true
+  if name == "return"
+    if a != ""
+      if objectType(f.result)
+        a = "rt_copy(" + a + ")"
+      append(out, "answer=" + a + ";")
+    append(out, "goto leave;")
+    return true
+  if name == "record"
+    append(out, storeC(f, op.out, "rt_record()"))
+    for each x in op.args
+      append(out, "rt_add_" + suffix(f, x) + "(" + slot(f, op.out) + "," + slot(f, x) + ");")
+    return true
+  if name == "set"
+    append(out, "rt_set_" + suffix(f, op.args[1]) + "(" + a + "," + op.data + "," + b + ");")
+    return true
+  if name == "append"
+    append(out, "rt_push_" + suffix(f, op.args[1]) + "(" + a + "," + b + ");")
+    return true
+  if name == "print"
+    append(out, "rt_print(" + a + ");")
+    return true
+  if name == "skip"
+    append(out, ";")
+    return true
+  if name == "query" or name == "hash" or name == "column" or name == "first" or name == "count"
+    return queryC(out, f, op, a)
+  if name == "digest" or name == "commit" or name == "one"
+    append(out, "rt_" + name + "(" + a + ");")
+    return true
+  if name == "begin"
+    append(out, "if(!rt_begin(" + commaArgs(f, op.args) + "))" + jump)
+    return true
+  if name == "changed"
+    append(out, "if(!rt_changed(" + a + ")){{" + storeC(f, op.out, "rt_string(""rejected"")") + jump + "}}")
+    return true
+  append(out, storeC(f, op.out, valueC(f, op, a, b, lineNo)))
+  return true
+
+function generate(app)
+  out = ["/* Generated by the TITUS 0.10 compiler. Rebuild from source. */", "#include ""rt.h"""]
+  for each f in app.procs
+    append(out, signature(f) + ";")
+  for each f in app.procs
+    if not app.tool
+      for each j in range(0, len(f.ops))
+        if f.ops[j].name == "query" and f.ops[j].out >= 0
+          projectColumn(f, j)
+    append(out, signature(f) + "{{")
+    append(out, "rt_enter();")
+    append(out, cType(f.result) + "answer=0;")
+    capacity = 0
+    for each j in range(0, len(f.regs))
+      if objectType(f.regs[j])
+        capacity = j + 1
+    if capacity > 0
+      append(out, "Obj *p[" + text(capacity) + "]={{0}};")
+    else
+      append(out, "Obj **p=NULL;")
+    for each i in range(0, len(f.regs))
+      if not objectType(f.regs[i])
+        append(out, "N " + slot(f, i) + "=0;")
+      if i < f.argc
+        value = "a" + text(i)
+        if objectType(f.regs[i])
+          value = "rt_copy(" + value + ")"
+        append(out, storeC(f, i, value))
+    prev = -1
+    for each i in range(0, len(f.ops))
+      op = f.ops[i]
+      lineNo = op.line
+      if app.tool
+        lineNo = 0
+      append(out, "L" + text(i) + ":")
+      if not app.tool and prev != op.line and not has(" copy number boolean math compare not next branch jump return ", " " + op.name + " ")
+        append(out, "r_zLocation(" + text(lineNo) + ");")
+        prev = op.line
+      if op.name == "call" or op.name == "jump" or op.name == "branch"
+        prev = -1
+      statementC(out, f, op, lineNo)
+    append(out, "L" + text(len(f.ops)) + ": leave: rt_leave(p," + text(capacity) + ");")
+    append(out, "return answer;}}")
+  append(out, "int main(int argc,char **argv){{rt_start(argc,argv);fn0();rt_close();return 0;}}")
+  return zGlue(out, zChar(10)) + zChar(10)
+# The virtual machine interprets the typed instruction list directly.
+type Slot
+  n: number
+  obj: opaque
+
+function blank()
+  return Slot(0, zEmpty())
+
+function assignValue(dest, src)
+  dest.n = src.n
+  dest.obj = src.obj
+  return true
+
+function truth(b)
+  if b
+    return 1
+  return 0
+
+function hostCall(dest, name, args, slots)
+  if name == "signing_keys"
+    dest.obj = zSignPair()
+    return true
+  if name == "encryption_keys"
+    dest.obj = zEncPair()
+    return true
+  if name == "zAssert"
+    dest.n = truth(zAssert(slots[args[0]].n != 0, zView(slots[args[1]].obj)))
+    return true
+  if name == "zDeny"
+    dest.n = zDeny(zView(slots[args[0]].obj))
+    return true
+  if name == "zFailed"
+    dest.n = truth(zFailed(slots[args[0]].n != 0))
+    return true
+  if name == "zError"
+    dest.obj = zHandle(zError())
+    return true
+  if name == "zTryBegin"
+    dest.n = truth(zTryBegin(slots[args[0]].n, zView(slots[args[1]].obj), zView(slots[args[2]].obj)))
+    return true
+  if name == "zGuardWrite"
+    dest.n = truth(zGuardWrite(slots[args[0]].n != 0))
+    return true
+  if name == "zSqlAtom"
+    dest.obj = zHandle(zSqlAtom(slots[args[0]].obj))
+    return true
+  if name == "zSignBatch"
+    dest.obj = zSignBatch(slots[args[0]].obj, slots[args[1]].obj, slots[args[2]].n)
+    return true
+  if name == "zCheckBatch"
+    dest.obj = zCheckBatch(slots[args[0]].obj, slots[args[1]].obj, zView(slots[args[2]].obj), slots[args[3]].n)
+    return true
+  if name == "zSealBatch"
+    dest.obj = zSealBatch(slots[args[0]].obj, zView(slots[args[1]].obj), slots[args[2]].n)
+    return true
+  if name == "zOpenBatch"
+    dest.obj = zOpenBatch(slots[args[0]].obj, slots[args[1]].obj, slots[args[2]].n)
+    return true
+  if name == "zNextHttp"
+    dest.obj = zNextHttp(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zListen"
+    dest.obj = zListen(zView(slots[args[0]].obj), slots[args[1]].n)
+    return true
+  if name == "zAccept"
+    dest.obj = zAccept(slots[args[0]].obj)
+    return true
+  if name == "zRequest"
+    dest.n = truth(zRequest(slots[args[0]].obj))
+    return true
+  if name == "zReply"
+    dest.n = truth(zReply(slots[args[0]].obj, zView(slots[args[1]].obj)))
+    return true
+  if name == "zResponse"
+    dest.obj = zHandle(zResponse(slots[args[0]].n, zView(slots[args[1]].obj)))
+    return true
+  if name == "zStop"
+    dest.n = truth(zStop(slots[args[0]].obj))
+    return true
+  if name == "zGet"
+    dest.obj = zGet(zView(slots[args[0]].obj), zView(slots[args[1]].obj), zView(slots[args[2]].obj))
+    return true
+  if name == "zStart"
+    dest.obj = zStart(zView(slots[args[0]].obj), zView(slots[args[1]].obj), zView(slots[args[2]].obj))
+    return true
+  if name == "zAwait"
+    dest.obj = zAwait(slots[args[0]].obj)
+    return true
+  if name == "zStream"
+    dest.obj = zStream(slots[args[0]].obj, slots[args[1]].n, zView(slots[args[2]].obj))
+    return true
+  if name == "zMany"
+    dest.obj = zMany(slots[args[0]].obj, zView(slots[args[1]].obj))
+    return true
+  if name == "zCancel"
+    dest.n = truth(zCancel(slots[args[0]].obj))
+    return true
+  if name == "zWaitAny"
+    dest.n = zWaitAny(slots[args[0]].obj)
+    return true
+  if name == "zShowRows"
+    dest.obj = zHandle(zShowRows(slots[args[0]].obj))
+    return true
+  if name == "zSafeData"
+    dest.obj = zSafeData(zView(slots[args[0]].obj))
+    return true
+  if name == "zSafePick"
+    dest.obj = zSafePick(slots[args[0]].obj, zView(slots[args[1]].obj))
+    return true
+  if name == "zSafeInt"
+    dest.n = zSafeInt(slots[args[0]].obj)
+    return true
+  if name == "zSafeText"
+    dest.obj = zHandle(zSafeText(slots[args[0]].obj))
+    return true
+  if name == "zSafeDecimal"
+    dest.obj = zSafeDecimal(slots[args[0]].n, slots[args[1]].n)
+    return true
+  if name == "zSafeIndex"
+    dest.obj = zSafeIndex(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zSafeItemI"
+    dest.n = zSafeItemI(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zSafeItemO"
+    dest.obj = zSafeItemO(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zSafeMath"
+    dest.n = zSafeMath(slots[args[0]].n, slots[args[1]].n, zView(slots[args[2]].obj))
+    return true
+  input = slots[args[0]]
+  if name == "zIndex"
+    dest.obj = zIndex(input.obj, slots[args[1]].n)
+    return true
+  if name == "zDataLen"
+    dest.n = zDataLen(input.obj)
+    return true
+  if name == "zArray"
+    dest.obj = zHandle(zArray(input.obj))
+    return true
+  if name == "zCsvText"
+    dest.obj = zHandle(zCsvText(zView(input.obj)))
+    return true
+  if name == "zDecimal"
+    dest.obj = zDecimal(input.n, slots[args[1]].n)
+    return true
+  if name == "zFromInt"
+    dest.obj = zFromInt(input.n)
+    return true
+  if name == "zCmp"
+    dest.n = zCmp(input.obj, slots[args[1]].obj)
+    return true
+  if name == "zAsBool"
+    dest.n = truth(zAsBool(input.obj))
+    return true
+  if name == "zPick"
+    dest.obj = zPick(input.obj, zView(slots[args[1]].obj))
+    return true
+  if name == "zAsInt"
+    dest.n = zAsInt(input.obj)
+    return true
+  if name == "zAsText"
+    dest.obj = zHandle(zAsText(input.obj))
+    return true
+  if name == "zEncode"
+    dest.obj = zHandle(zEncode(input.obj))
+    return true
+  if name == "zDisplay"
+    dest.obj = zHandle(zDisplay(input.obj))
+    return true
+  first = zView(input.obj)
+  if name == "zFloat"
+    dest.obj = zFloat(first)
+    return true
+  if name == "zJsonEscape"
+    dest.obj = zHandle(zJsonEscape(first))
+    return true
+  if name == "zCsv"
+    dest.obj = zCsv(first)
+    return true
+  if name == "zData"
+    dest.obj = zData(first)
+    return true
+  if name == "database"
+    dest.n = zOpen(first)
+    return true
+  if name == "read_text"
+    dest.obj = zHandle(zLoad(first))
+    return true
+  if name == "read_base64"
+    dest.obj = zHandle(zEncoded(first))
+    return true
+  if name == "write_text"
+    dest.n = truth(zSave(first, zView(slots[args[1]].obj)))
+    return true
+  if name == "write_base64"
+    dest.n = truth(zDecoded(first, zView(slots[args[1]].obj)))
+    return true
+  if name == "read_lines"
+    dest.obj = zLines(first)
+    return true
+  if name == "file_sha256"
+    dest.obj = zHandle(zFileHash(first))
+    return true
+  if name == "sha256"
+    dest.obj = zHandle(zTextHash(first))
+    return true
+  if name == "load_signing_keys"
+    dest.obj = zLoadSign(first)
+    return true
+  if name == "load_encryption_keys"
+    dest.obj = zLoadEnc(first)
+    return true
+  if name == "save_key"
+    dest.n = truth(zSaveKey(first, slots[args[1]].obj))
+    return true
+  if name == "number"
+    dest.n = zNum(first)
+    return true
+  if name == "pack_text"
+    dest.obj = zHandle(zPack(first))
+    return true
+  if name == "unpack_text"
+    dest.obj = zHandle(zUnpack(first))
+    return true
+  if name == "sign"
+    dest.obj = zHandle(zSign(first, slots[args[1]].obj))
+    return true
+  if name == "verify"
+    dest.n = truth(zVerify(first, zView(slots[args[1]].obj), zView(slots[args[2]].obj)))
+    return true
+  if name == "encrypt"
+    dest.obj = zHandle(zEncrypt(first, zView(slots[args[1]].obj)))
+    return true
+  if name == "decrypt"
+    dest.obj = zHandle(zDecrypt(first, slots[args[1]].obj))
+    return true
+  return ensure(false, "unknown runtime function " + name)
+
+function sqlOp(f, op, slots, dest)
+  dbid = slots[op.args[0]].n
+  if op.name == "hash"
+    zQuery(op.data)
+  else
+    zStmt(dbid, op.data)
+  for each i in range(1, len(op.args))
+    x = op.args[i]
+    if op.name == "hash"
+      if objectType(f.regs[x])
+        zHashO(zView(slots[x].obj))
+      else
+        zHashI(slots[x].n)
+    else
+      if objectType(f.regs[x])
+        zBindO(i, zView(slots[x].obj))
+      else
+        zBindI(i, slots[x].n)
+  if op.name == "query"
+    if op.out < 0
+      zExecute(dbid)
+    else
+      dest.obj = zRows(dbid, f.regs[op.out].item)
+  return true
+
+function compareValues(op, a, b, strings)
+  if op == "==" or op == "!="
+    equal = a.n == b.n
+    if strings
+      equal = zView(a.obj) == zView(b.obj)
+    return truth(equal == (op == "=="))
+  if op == "<="
+    return truth(a.n <= b.n)
+  if op == ">="
+    return truth(a.n >= b.n)
+  if op == "<"
+    return truth(a.n < b.n)
+  return truth(a.n > b.n)
+
+function evaluate(f, op, slots, dest, a, b)
+  code = op.name
+  d = op.data
+  if code == "number"
+    dest.n = zNum(d)
+    return true
+  if code == "boolean"
+    dest.n = truth(d == "true")
+    return true
+  if code == "text"
+    dest.obj = zHandle(d)
+    return true
+  if code == "copy"
+    return assignValue(dest, a)
+  if code == "math"
+    if d == "+"
+      dest.n = a.n + b.n
+    if d == "-"
+      dest.n = a.n - b.n
+    if d == "*"
+      dest.n = a.n * b.n
+    return true
+  if code == "compare"
+    dest.n = compareValues(d, a, b, f.regs[op.args[0]].name == "text")
+    return true
+  if code == "concat"
+    dest.obj = zHandle(zView(a.obj) + zView(b.obj))
+    return true
+  if code == "not"
+    dest.n = truth(a.n == 0)
+    return true
+  if code == "length"
+    dest.n = zLength(a.obj)
+    return true
+  if code == "print"
+    print zView(a.obj)
+    return true
+  if code == "format"
+    if d == "bool"
+      dest.obj = zHandle(text(a.n != 0))
+    if d == "number"
+      dest.obj = zHandle(text(a.n))
+    if d == "list"
+      dest.obj = zHandle(zShow(a.obj))
+    return true
+  if code == "assert"
+    ensure(a.n != 0, zView(b.obj))
+    dest.n = 1
+    return true
+  if code == "range"
+    dest.obj = zRange(a.n, b.n)
+    return true
+  if code == "series"
+    dest.n = zSeries(a.n, b.n)
+    return true
+  if code == "sum"
+    dest.n = zSum(a.obj)
+    return true
+  if code == "list"
+    dest.obj = zList()
+    return true
+  if code == "record"
+    dest.obj = zRecord()
+    for each x in op.args
+      if objectType(f.regs[x])
+        zFieldO(dest.obj, slots[x].obj)
+      else
+        zFieldI(dest.obj, slots[x].n)
+    return true
+  if code == "field" or code == "index"
+    pos = b.n
+    if code == "field"
+      pos = zNum(d)
+    if objectType(f.regs[op.out])
+      dest.obj = zItemO(a.obj, pos)
+    else
+      dest.n = zItemI(a.obj, pos)
+    return true
+  if code == "set"
+    if objectType(f.regs[op.args[1]])
+      zSetO(a.obj, zNum(d), b.obj)
+    else
+      zSetI(a.obj, zNum(d), b.n)
+    return true
+  if code == "append"
+    if objectType(f.regs[op.args[1]])
+      zPushO(a.obj, b.obj)
+    else
+      zPushI(a.obj, b.n)
+    return true
+  if code == "builtin"
+    return hostCall(dest, d, op.args, slots)
+  if code == "query" or code == "hash"
+    return sqlOp(f, op, slots, dest)
+  if code == "one"
+    return zOne(a.n)
+  if code == "digest"
+    return zDigest()
+  if code == "commit"
+    return zCommit()
+  return ensure(false, "unhandled opcode " + code)
+
+function execute(app, f, params)
+  empty = blank()
+  if len(f.ops) == 0
+    return empty
+  slots = []
+  for each i in range(0, len(f.regs))
+    append(slots, blank())
+    if i < f.argc
+      assignValue(slots[i], params[i])
+  pc = 0
+  for each clock in range(0, 9223372036854775807)
+    if pc == len(f.ops)
+      return empty
+    op = f.ops[pc]
+    zLocation(op.line)
+    pc = pc + 1
+    code = op.name
+    dest = empty
+    a = empty
+    b = empty
+    if op.out >= 0
+      dest = slots[op.out]
+    if len(op.args) > 0
+      a = slots[op.args[0]]
+    if len(op.args) > 1
+      b = slots[op.args[1]]
+    if code == "return"
+      return a
+    if code == "jump" or code == "next"
+      if code == "next"
+        dest.n = a.n + 1
+      pc = op.target
+    else
+      if code == "branch"
+        if (a.n == 0) == (op.data == "and")
+          pc = op.target
+      else
+        if code == "call"
+          values = []
+          for each j in op.args
+            append(values, slots[j])
+          returned = execute(app, app.procs[zNum(op.data)], values)
+          assignValue(dest, returned)
+        else
+          if code == "begin"
+            if not zBegin(a.n, zView(b.obj), zView(slots[op.args[2]].obj))
+              pc = op.target
+          else
+            if code == "changed"
+              if not zChanged(a.n)
+                dest.obj = zHandle("rejected")
+                pc = op.target
+            else
+              evaluate(f, op, slots, dest, a, b)
+  ensure(false, "instruction count overflow")
+  return empty
+# Portable source writer. Never evaluate code being converted.
+type Writer
+  rust: bool
+  out: list of text
+  uses: list of text
+  names: list of text
+  types: list of text
+  access: bool
+  level: number
+
+type Piece
+  code: text
+  tag: text
+
+function repeatText(s, n)
+  result = ""
+  for each i in range(0, n)
+    result = result + s
+  return result
+
+function indent(w)
+  return repeatText("    ", w.level)
+
+function use(w, what)
+  if locate(w.uses, what) < 0
+    append(w.uses, what)
+  return what
+
+function borrow(w, value)
+  if w.rust
+    return "&" + value
+  return value
+
+function fallible(w)
+  if w.rust
+    return "?"
+  return ""
+
+function portLine(w, s)
+  end = ""
+  if w.rust
+    end = ";"
+  append(w.out, indent(w) + s + end)
+  return true
+
+function portName(w, name, tag)
+  ensure(identifier(name) and zAt(name, 0) != "_" and locate(w.names, name) < 0, "use a fresh portable binding: " + name)
+  reserved = " for each in try except type else from import while class pass break continue fn impl var mut let struct enum pub as mod dyn match self Self return not and or if is None True False true false print text range len access field str count title val join characters sql statement once ensure signing_keys sign verify encryption_keys encrypt decrypt Access Result Box Ok async await unsafe crate super const move loop ref static global lambda del raise yield assert with def nonlocal finally elif "
+  ensure(not has(reserved, " " + name + " "), "reserved portable binding " + name)
+  append(w.names, name)
+  append(w.types, tag)
+  return true
+
+function bindName(w, name, tag)
+  portName(w, name, tag)
+  if w.rust
+    if tag == "number"
+      return "let " + name + ": i64 = "
+    return "let " + name + " = "
+  return name + " = "
+
+function parens(s)
+  if zAt(s, 0) == "(" and zAt(s, zSize(s) - 1) == ")"
+    return zSlice(s, 1, zSize(s) - 1)
+  return s
+
+function escaped(s)
+  out = """"
+  for each i in range(0, zSize(s))
+    ch = zAt(s, i)
+    if ch == """" or ch == "\"
+      out = out + "\"
+    out = out + ch
+  return out + """"
+
+function literalText(raw)
+  s = zSlice(raw, 1, zSize(raw) - 1)
+  out = ""
+  skip = 0
+  for each i in range(0, zSize(s))
+    if i >= skip
+      ch = zAt(s, i)
+      if ch == "{{" or ch == "}}"
+        ensure(ch == zAt(s, i + 1), "use explicit text concatenation for conversion")
+        skip = i + 2
+      out = out + ch
+  return escaped(out)
+
+function portValue(w, e, idx)
+  node = e.nodes[idx]
+  op = node.op
+  v = node.value
+  args = node.children
+  if op == "name"
+    pos = locate(w.names, v)
+    ensure(pos >= 0, "unknown portable name " + v)
+    return Piece(v, w.types[pos])
+  if op == "str"
+    return Piece(literalText(v), "text")
+  if op == "num"
+    value = text(zNum(v))
+    if w.rust
+      value = value + "i64"
+    return Piece(value, "number")
+  if op == "reserved"
+    if not w.rust
+      if v == "true"
+        return Piece("True", "bool")
+      return Piece("False", "bool")
+    return Piece(v, "bool")
+  if op == "invoke"
+    name = e.nodes[args[0]].value
+    vals = []
+    tag = "text"
+    for each i in range(1, len(args))
+      part = portValue(w, e, args[i])
+      tag = part.tag
+      if name == "database" or name == "file_sha256" or name == "ensure"
+        append(vals, part.code)
+      else
+        append(vals, borrow(w, part.code))
+    if name == "database" or name == "file_sha256"
+      ensure(w.access, "declare permissions first")
+      if name == "database"
+        tag = "db"
+      return Piece("access." + name + "(" + vals[0] + ")" + fallible(w), tag)
+    if name == "len" or name == "text"
+      fun = "len"
+      if name == "text"
+        fun = "str"
+        if w.rust
+          fun = use(w, "text")
+        ensure(tag == "number" or tag == "text", "portable text needs number or text")
+        return Piece(fun + "(" + vals[0] + ")", "text")
+      if w.rust
+        fun = use(w, "count")
+        if tag == "text"
+          fun = use(w, "characters")
+      return Piece(fun + "(" + vals[0] + ")", "number")
+    if name == "signing_keys" or name == "encryption_keys"
+      return Piece(use(w, name) + "()", "keys")
+    ensure(has(" sign verify encrypt decrypt ensure ", " " + name + " "), "unsupported portable call " + name)
+    tag = "text"
+    if name == "verify" or name == "ensure"
+      tag = "bool"
+    if name == "ensure"
+      ensure(e.nodes[args[2]].op == "str", "expected literal assertion message")
+      if w.rust
+        return Piece(use(w, name) + "(" + parens(vals[0]) + ", " + vals[1] + ")?", "void")
+      tag = "void"
+    return Piece(use(w, name) + "(" + zGlue(vals, ", ") + ")" + fallible(w), tag)
+  ensure(len(args) >= 1, "unsupported portable expression")
+  a = portValue(w, e, args[0])
+  if op == "un"
+    unary = v
+    if v == "not"
+      unary = "not "
+      if w.rust
+        unary = "!"
+    return Piece("(" + unary + "(" + a.code + "))", a.tag)
+  if op == "index"
+    child = e.nodes[args[1]]
+    ensure(child.op == "num" and a.tag == "rows", "use a constant row index")
+    return Piece(a.code + "[" + text(zNum(child.value)) + "]", "row")
+  if op == "field"
+    if a.tag == "row"
+      return Piece(use(w, "field") + "(" + borrow(w, a.code) + ", " + escaped(v) + ")" + fallible(w), "display")
+    ensure(a.tag == "keys", "expected keys or SQL row")
+    if v == "private"
+      return Piece(a.code + "." + v, "private")
+    return Piece(a.code + "." + v, "text")
+  ensure(op == "op", "unsupported portable operation")
+  b = portValue(w, e, args[1])
+  ensure(a.tag == b.tag and has(" text number bool ", " " + a.tag + " "), "unsupported portable operands")
+  resultType = "bool"
+  if v == "+" or v == "-" or v == "*"
+    resultType = a.tag
+  infix = v
+  if w.rust
+    if v == "+" and a.tag == "text"
+      return Piece(use(w, "join") + "(&" + a.code + ", &" + b.code + ")", "text")
+    if v == "and"
+      infix = "&&"
+    if v == "or"
+      infix = "||"
+  return Piece("(" + a.code + " " + infix + " " + b.code + ")", resultType)
+
+function portableExpr(w, t)
+  e = tree(t)
+  return portValue(w, e, len(e.nodes) - 1)
+
+function portSQL(w, s)
+  q = sqlParts(s)
+  ensure(not has(q.statement, zChar(10)) and len(zSplit(q.statement, "?")) == len(q.params) + 1, "portable SQL needs one line with unambiguous parameters")
+  args = []
+  for each n in q.params
+    ensure(identifier(n) and locate(w.names, n) >= 0, "bind named SQL variables")
+    if w.rust
+      append(args, "val(&" + n + ")")
+    else
+      append(args, n)
+  return escaped(q.statement) + ", " + borrow(w, "[" + zGlue(args, ", ") + "]")
+
+function portOnce(w, app, line, start)
+  t = line.parts
+  e = tree(subTokens(t, start, len(t.words)))
+  node = e.nodes[len(e.nodes) - 1]
+  params = []
+  for each j in range(1, 4)
+    append(params, borrow(w, portValue(w, e, node.children[j]).code))
+  prefix = ""
+  flag = "False"
+  if start == 2
+    prefix = bindName(w, t.words[0], "text")
+    flag = "True"
+  if w.rust
+    flag = zLower(flag)
+  append(w.out, indent(w) + prefix + use(w, "once") + "(" + zGlue(params, ", ") + ", " + borrow(w, "["))
+  return flag
+
+function portBlock(w, app, first, end)
+  if first >= end
+    return true
+  next = first
+  for each i in range(first, end)
+    if i == next
+      l = app.lines[i]
+      zLocation(l.n)
+      next = l.stop
+      t = l.parts
+      head = t.words[0]
+      start = 0
+      if wordAt(t, 1) == "="
+        start = 2
+      n = len(t.words)
+      if head == "allow"
+        if not w.access
+          w.access = true
+          use(w, "Access")
+          if w.rust
+            portLine(w, "let mut access = Access::default()")
+          else
+            portLine(w, "access = Access(__file__)")
+        portLine(w, "access.allow(" + escaped(t.words[1]) + ", " + escaped(plain(t.words[2])) + ")" + fallible(w))
+      else
+        if head == "for" or head == "if" or head == "else"
+          header = head
+          if head == "for"
+            e = tree(subTokens(t, 4, n))
+            node = e.nodes[len(e.nodes) - 1]
+            ensure(node.op == "invoke" and e.nodes[node.children[0]].value == "range", "portable loops use range")
+            lo = portValue(w, e, node.children[1]).code
+            hi = portValue(w, e, node.children[2]).code
+            portName(w, t.words[2], "number")
+            header = "for " + t.words[2] + " in "
+            if w.rust
+              header = header + lo + ".." + hi
+            else
+              header = header + "range(" + lo + ", " + hi + ")"
+          if head == "if"
+            cond = portableExpr(w, subTokens(t, 1, n)).code
+            if w.rust
+              cond = parens(cond)
+            header = "if " + cond
+          if w.rust
+            if head == "else"
+              header = "}} else"
+            append(w.out, indent(w) + header + " {{")
+          else
+            append(w.out, indent(w) + header + ":")
+          w.level = w.level + 1
+          portBlock(w, app, i + 1, l.stop)
+          w.level = w.level - 1
+          if w.rust and (l.stop >= end or app.lines[l.stop].parts.words[0] != "else")
+            append(w.out, indent(w) + "}}")
+        else
+          if wordAt(t, start) == "once"
+            flag = portOnce(w, app, l, start)
+            for each j in range(i + 1, l.stop)
+              append(w.out, indent(w) + "    " + use(w, "statement") + "(" + portSQL(w, app.lines[j].query) + "),")
+            portLine(w, "], " + flag + ")" + fallible(w))
+          else
+            if l.query != ""
+              prefix = ""
+              if start == 2
+                prefix = bindName(w, head, "rows")
+              portLine(w, prefix + use(w, "sql") + "(" + borrow(w, t.words[start]) + ", " + portSQL(w, l.query) + ")" + fallible(w))
+            else
+              if head == "print"
+                item = portableExpr(w, subTokens(t, 1, n))
+                ensure(has(" text number bool display ", " " + item.tag + " "), "only printable public scalar values")
+                if w.rust
+                  v = item.code
+                  if item.tag == "bool"
+                    v = use(w, "title") + "(" + parens(v) + ")"
+                  if item.tag == "number"
+                    v = parens(v)
+                  portLine(w, "println!(""{{}}"", " + v + ")")
+                else
+                  portLine(w, "print(" + item.code + ")")
+              else
+                ensure(start == 2 or head == "ensure", "unsupported portable statement " + head)
+                part = portableExpr(w, subTokens(t, start, n))
+                prefix = ""
+                if start == 2
+                  ensure(part.tag != "display" and part.tag != "private" and part.tag != "void", "unsupported portable binding")
+                  prefix = bindName(w, head, part.tag)
+                portLine(w, prefix + part.code)
+  return true
+
+function exportSource(app, rust)
+  w = Writer(rust, [], [], [], [], false, 0)
+  for each perm in app.allowed
+    ensure(perm == "database :memory:" or zFind(perm, "read ", 0) == 0, "portable access requires memory or named input")
+  if rust
+    w.level = 1
+  portBlock(w, app, 0, len(app.lines))
+  nl = zChar(10)
+  header = ""
+  if rust
+    if len(w.uses) > 0
+      header = "use titus_port::*;" + nl + nl + "fn main() -> Result<(), Box<dyn std::error::Error>> {{" + nl
+      append(w.out, "    Ok(())")
+    else
+      header = "fn main() {{" + nl
+    append(w.out, "}}")
+  else
+    if len(w.uses) > 0
+      libs = []
+      for each lib in zSplit("Access decrypt encrypt encryption_keys ensure field once sign signing_keys sql statement verify", " ")
+        if locate(w.uses, lib) >= 0
+          append(libs, lib)
+      header = "from titus.portable import " + zGlue(libs, ", ") + nl + nl
+    if w.access
+      append(w.out, "access.close()")
+  return header + zGlue(w.out, nl) + nl
+# Foreign programs are parsed as data. Extended inputs must round-trip exactly.
+function starts(s, prefix)
+  return zFind(s, prefix, 0) == 0
+
+function ends(s, tail)
+  return zSize(s) >= zSize(tail) and zSlice(s, zSize(s) - zSize(tail), zSize(s)) == tail
+
+function shorten(s, first, last)
+  return zSlice(s, first, zSize(s) - last)
+
+function sourceTokens(line, rust)
+  s = ""
+  quoted = false
+  skip = 0
+  for each i in range(0, zSize(line))
+    if i >= skip
+      ch = zAt(line, i)
+      c = zAt(line, i + 1)
+      if quoted and ch == "\"
+        ensure(c == """" or c == "\", "only escaped quotes and backslashes")
+        if c == """"
+          s = s + """"
+        s = s + c
+        skip = i + 2
+      else
+        if ch == """"
+          quoted = not quoted
+          s = s + ch
+        else
+          if quoted or not rust
+            s = s + ch
+          else
+            if (ch == "&" and c == "&") or (ch == "|" and c == "|")
+              if ch == "&"
+                s = s + " and "
+              else
+                s = s + " or "
+              skip = i + 2
+            else
+              if ch == "!" and c != "="
+                s = s + " not "
+              else
+                if ch == "i" and c == "6" and zAt(line, i + 2) == "4" and digit(zAt(line, i - 1))
+                  skip = i + 3
+                else
+                  if ch == "&" or ch == "?"
+                    prev = zTrim(s)
+                    last = zAt(prev, zSize(prev) - 1)
+                    ensure((ch == "&" and has("(,[", last)) or (ch == "?" and last == ")"), "unsupported Rust operator")
+                  else
+                    s = s + ch
+  ensure(not quoted, "unterminated portable string")
+  t = scan(s)
+  result = Tokens([], [])
+  omit = 0
+  for each i in range(0, len(t.words))
+    if i >= omit
+      v = t.words[i]
+      if v == "access" and wordAt(t, i + 1) == "."
+        omit = i + 2
+      else
+        if v == "True" or v == "False"
+          token(result, "reserved", zLower(v))
+        else
+          if v == "sql"
+            token(result, "name", v)
+          else
+            token(result, t.kinds[i], v)
+  return result
+
+function titusString(v)
+  out = """"
+  for each i in range(1, zSize(v) - 1)
+    ch = zAt(v, i)
+    if ch == """" or ch == "{{" or ch == "}}"
+      out = out + ch
+    out = out + ch
+  return out + """"
+
+function recoverValue(e, id)
+  node = e.nodes[id]
+  kids = node.children
+  v = node.value
+  op = node.op
+  if op == "name" or op == "num" or op == "reserved"
+    return v
+  if op == "str"
+    return titusString(v)
+  if op == "field"
+    return recoverValue(e, kids[0]) + "." + v
+  if op == "un"
+    return "(" + v + " " + recoverValue(e, kids[0]) + ")"
+  if op == "index"
+    return recoverValue(e, kids[0]) + "[" + recoverValue(e, kids[1]) + "]"
+  if op == "op"
+    return "(" + recoverValue(e, kids[0]) + " " + v + " " + recoverValue(e, kids[1]) + ")"
+  ensure(op == "invoke", "foreign expression outside the portable profile")
+  callee = e.nodes[kids[0]]
+  ensure(callee.op == "name", "expected a portable call")
+  name = callee.value
+  args = []
+  for each i in range(1, len(kids))
+    append(args, recoverValue(e, kids[i]))
+  if name == "join" and len(args) == 2
+    return "(" + args[0] + " + " + args[1] + ")"
+  if (name == "title" or name == "val") and len(args) == 1
+    return args[0]
+  if name == "field" and len(args) == 2
+    key = plain(args[1])
+    ensure(identifier(key), "expected SQL column")
+    return args[0] + "." + key
+  if name == "str"
+    name = "text"
+  if name == "count" or name == "characters"
+    name = "len"
+  ensure(has(" signing_keys encryption_keys encrypt decrypt sign verify database ensure file_sha256 range text len ", " " + name + " "), "unsupported portable function " + name)
+  return name + "(" + zGlue(args, ", ") + ")"
+
+function recoverSQL(e, queryId, argId)
+  q = e.nodes[queryId]
+  vals = e.nodes[argId]
+  ensure(q.op == "str" and vals.op == "list", "expected SQL with a binding list")
+  parts = zSplit(plain(q.value), "?")
+  ensure(len(parts) == len(vals.children) + 1, "wrong SQL parameter count")
+  result = parts[0]
+  for each j in range(0, len(vals.children))
+    key = recoverValue(e, vals.children[j])
+    ensure(identifier(key), "SQL needs a named parameter")
+    result = result + "{{" + key + "}}" + parts[j + 1]
+  return result
+
+function recoverLine(out, indentText, raw, rust)
+  s = raw
+  if starts(s, "if ")
+    e = tree(sourceTokens(shorten(s, 3, 0), rust))
+    append(out, indentText + "if " + recoverValue(e, len(e.nodes) - 1))
+    return true
+  if s == "else"
+    append(out, indentText + "else")
+    return true
+  if starts(s, "for ")
+    parts = zSplit(shorten(s, 4, 0), " in ")
+    ensure(len(parts) == 2 and identifier(parts[0]), "invalid portable loop")
+    bounds = parts[1]
+    if rust
+      bounds = "range(" + zGlue(zSplit(bounds, ".."), ",") + ")"
+    e = tree(sourceTokens(bounds, rust))
+    append(out, indentText + "for each " + parts[0] + " in " + recoverValue(e, len(e.nodes) - 1))
+    return true
+  if rust and starts(s, "let ")
+    s = shorten(s, 4, 0)
+    marker = zFind(s, ": i64 = ", 0)
+    if marker >= 0 and identifier(zSlice(s, 0, marker))
+      s = zSlice(s, 0, marker) + " = " + shorten(s, marker + 8, 0)
+  if rust and starts(s, "println!(""{{}}"",")
+    s = "print(" + shorten(s, zSize("println!(""{{}}"","), 0)
+  t = sourceTokens(s, rust)
+  prefix = ""
+  if wordAt(t, 1) == "="
+    ensure(identifier(t.words[0]), "invalid assignment")
+    prefix = t.words[0] + " = "
+    t = subTokens(t, 2, len(t.words))
+  if wordAt(t, 0) == "allow"
+    ensure(len(t.words) == 6 and t.kinds[2] == "str" and t.kinds[4] == "str", "invalid portable permission")
+    append(out, indentText + "allow " + plain(t.words[2]) + " " + titusString(t.words[4]))
+    return true
+  if wordAt(t, 0) == "print"
+    ensure(wordAt(t, 1) == "(" and wordAt(t, len(t.words) - 1) == ")", "expected print call")
+    t = subTokens(t, 2, len(t.words) - 1)
+    prefix = "print "
+  e = tree(t)
+  root = len(e.nodes) - 1
+  node = e.nodes[root]
+  if node.op == "invoke"
+    kids = node.children
+    name = e.nodes[kids[0]].value
+    if name == "sql" or name == "once"
+      dbvar = recoverValue(e, kids[1])
+      ensure(identifier(dbvar), "expected a database variable")
+      if name == "sql"
+        ensure(len(kids) == 4, "expected sql arguments")
+        append(out, indentText + prefix + dbvar + " sql")
+        append(out, indentText + "  " + recoverSQL(e, kids[2], kids[3]))
+      else
+        ensure(len(kids) == 6 and ((prefix == "" and e.nodes[kids[5]].value == "false") or (prefix != "" and e.nodes[kids[5]].value == "true")), "once capture mismatch")
+        append(out, indentText + prefix + "once(" + dbvar + ", " + recoverValue(e, kids[2]) + ", " + recoverValue(e, kids[3]) + ")")
+        ensure(e.nodes[kids[4]].op == "list", "expected transaction plan")
+        for each idx in e.nodes[kids[4]].children
+          item = e.nodes[idx]
+          ensure(item.op == "invoke" and len(item.children) == 3 and e.nodes[item.children[0]].value == "statement", "expected statement")
+          append(out, indentText + "  " + dbvar + " sql")
+          append(out, indentText + "    " + recoverSQL(e, item.children[1], item.children[2]))
+      return true
+  append(out, indentText + prefix + recoverValue(e, root))
+  return true
+
+function importSource(source, rust)
+  out = []
+  lines = zSplit(source, zChar(10))
+  depth = 0
+  inside = false
+  seenMain = false
+  plan = ""
+  padding = ""
+  for each j in range(0, len(lines))
+    raw = lines[j]
+    s = zTrim(raw)
+    zLocation(j + 1)
+    ignore = s == "" or (not rust and starts(s, "#")) or (rust and starts(s, "//"))
+    if rust
+      if s == "use titus_port::*;" or s == "Ok(())" or s == "let mut access = Access::default();"
+        ignore = true
+      if s == "fn main() {{" or s == "fn main() -> Result<(), Box<dyn std::error::Error>> {{"
+        ensure(not seenMain, "duplicate main")
+        seenMain = true
+        inside = true
+        ignore = true
+      if s == "}}"
+        ensure(inside, "unexpected Rust block end")
+        if depth == 0
+          inside = false
+        else
+          depth = depth - 1
+        ignore = true
+    else
+      if starts(s, "from titus.portable import ") or s == "access = Access(__file__)" or s == "access.close()"
+        ignore = true
+    if not ignore
+      if plan != ""
+        plan = plan + s
+        if zAt(s, 0) == "]"
+          if rust
+            ensure(ends(plan, ";"), "expected semicolon")
+            plan = shorten(plan, 0, 1)
+          recoverLine(out, padding, plan, rust)
+          plan = ""
+      else
+        if rust
+          ensure(inside, "expected a Rust main function")
+          if s == "}} else {{"
+            depth = depth - 1
+            s = "else {{"
+          ensure(depth >= 0, "bad block depth")
+          padding = repeatText("  ", depth)
+        else
+          padding = zSlice(raw, 0, zFind(raw, s, 0))
+        if ends(s, "[") and has(s, "once(")
+          plan = s
+        else
+          if rust
+            if ends(s, " {{")
+              depth = depth + 1
+              s = shorten(s, 0, 2)
+            else
+              ensure(ends(s, ";"), "expected a Rust statement")
+              s = shorten(s, 0, 1)
+          else
+            header = starts(s, "if ") or starts(s, "for ") or s == "else:"
+            ensure(header == ends(s, ":"), "expected Python block header with a colon")
+            if header
+              s = shorten(s, 0, 1)
+          recoverLine(out, padding, s, rust)
+  ensure(plan == "" and not inside and depth == 0 and len(out) > 0, "incomplete portable program")
+  return zGlue(out, zChar(10)) + zChar(10)
+
+function convertSource(source, origin, target, base)
+  ensure(origin != target and (target == "rust" or target == "python" or target == "titus"), "choose two different supported languages")
+  code = source
+  if origin != "titus"
+    code = importSource(source, origin == "rust")
+  app = checkSource(code, base, false)
+  if origin != "titus"
+    canonical = exportSource(app, origin == "rust")
+    if starts(canonical, "use titus_port::") or starts(canonical, "from titus.portable") or has(source, "titus_port::") or has(source, "titus.portable")
+      ensure(zTrim(canonical) == zTrim(zGlue(zSplit(source, zChar(13)), "")), "expected canonical project syntax from the TITUS converter")
+  if target == "titus"
+    return code
+  return exportSource(app, target == "rust")
+# Relocations reference instruction indices inside a procedure or procedure IDs.
+type Fixup
+  at: number
+  dest: number
+  link: bool
+
+type Machine
+  arm: bool
+  win: bool
+  code: opaque
+  calls: list of Fixup
+  jumps: list of Fixup
+  addresses: list of number
+  labels: list of number
+  scratch: number
+  compact: bool
+
+function word(m, x)
+  return zPut(m.code, x, 4)
+
+function fix(m, at, dest, link)
+  if m.arm
+    # 0x14000000
+    opcode = 335544320
+    if link
+      # 0x94000000
+      opcode = 2483027968
+    ensure(zBits(dest - at, 0, 3) == 0, "misaligned native label")
+    return zPatch(m.code, at, opcode + zBits(dest - at, 2, 67108863))
+  return zPatch(m.code, at, dest - at - 4)
+
+function jumpTo(m, dest, link)
+  if not m.arm
+    if link
+      zPut(m.code, 232, 1)
+    else
+      zPut(m.code, 233, 1)
+  ref = Fixup(word(m, 0), dest, link)
+  if link
+    append(m.calls, ref)
+  else
+    append(m.jumps, ref)
+  return true
+
+# Skip the next unconditional branch when the value has the opposite truth.
+function whenResult(m, positive)
+  if m.arm
+    if positive
+      # 0xb4000040
+      word(m, 3019898944)
+    else
+      # 0xb5000040
+      word(m, 3036676160)
+  else
+    # 0xc08548
+    zPut(m.code, 12617032, 3)
+    if positive
+      # 0x0574
+      zPut(m.code, 1396, 2)
+    else
+      # 0x0575
+      zPut(m.code, 1397, 2)
+  return true
+
+# ABI argument registers. Index five denotes the result register.
+function armReg(i)
+  if i == 5
+    return 0
+  return i
+
+function modRM(i)
+  return [188, 180, 148, 140, 132, 132][i]
+
+function rex(m, i)
+  if i == 4
+    return zPut(m.code, 77, 1)
+  return zPut(m.code, 73, 1)
+
+function immediate(m, i, v)
+  if m.arm
+    regNo = armReg(i)
+    # 0xd2800000
+    word(m, 3531603968 + zBits(v, 0, 65535) * 32 + regNo)
+    for each n in range(1, 4)
+      part = zBits(v, n * 16, 65535)
+      if part != 0
+        # 0xf2800000
+        word(m, 4068474880 + n * 2097152 + part * 32 + regNo)
+  else
+    # 0xbf48 0xbe48 0xba48 0xb948 0xb849 0xb848
+    zPut(m.code, [48968, 48712, 47688, 47432, 47177, 47176][i], 2)
+    zPut(m.code, v, 8)
+  return true
+
+function address(m, i, slotNo)
+  if m.arm
+    immediate(m, i, slotNo)
+    # 0x8b000e60
+    word(m, 2332036704 + i * 65536 + i)
+  else
+    rex(m, i)
+    zPut(m.code, 141, 1)
+    zPut(m.code, modRM(i), 1)
+    zPut(m.code, 36, 1)
+    word(m, slotNo * 8)
+  return true
+
+function loadReg(m, i, x)
+  if m.arm
+    if x < 4096
+      # 0xf9400260
+      word(m, 4181721696 + x * 1024 + armReg(i))
+    else
+      address(m, armReg(i), x)
+      # 0xf9400000
+      word(m, 4181721088 + armReg(i) * 33)
+  else
+    rex(m, i)
+    zPut(m.code, 139, 1)
+    zPut(m.code, modRM(i), 1)
+    zPut(m.code, 36, 1)
+    word(m, x * 8)
+  return true
+
+function saveRaw(m, x)
+  if m.arm
+    if x < 4096
+      # 0xf9000260
+      word(m, 4177527392 + x * 1024)
+    else
+      address(m, 1, x)
+      # 0xf9000020
+      word(m, 4177526816)
+  else
+    # 0x24848949
+    word(m, 612665673)
+    word(m, x * 8)
+  return true
+
+function external(m, name)
+  index = zSymbol(name)
+  if index < 0
+    m.compact = false
+    index = 0 - index - 1
+  if m.arm
+    # 0xf9400290
+    word(m, 4181721744 + index * 1024)
+    # 0xd63f0200
+    word(m, 3594453504)
+  else
+    if m.win
+      # Translate the internal SysV argument registers to the Windows ABI.
+      # Provide 32 bytes of home space and a fifth argument if needed.
+      # 0x30ec8348
+      word(m, 820806472)
+      # 0x202444894c
+      zPut(m.code, 138047424844, 5)
+      # 0xc98949
+      zPut(m.code, 13207881, 3)
+      # 0xd08949
+      zPut(m.code, 13666633, 3)
+      # 0xf28948
+      zPut(m.code, 15894856, 3)
+      # 0xf98948
+      zPut(m.code, 16353608, 3)
+    # 0x95ff41
+    zPut(m.code, 9830209, 3)
+    word(m, index * 8)
+    if m.win
+      # 0x30c48348
+      word(m, 818185032)
+  return true
+
+function saveReg(m, f, x)
+  if x < 0 or f.regs[x].name == "void"
+    return true
+  if not objectType(f.regs[x])
+    return saveRaw(m, x)
+  if m.arm
+    # 0xaa0003e1
+    word(m, 2852127713)
+  else
+    # 0xc68948
+    zPut(m.code, 13011272, 3)
+  address(m, 0, x)
+  return external(m, "rt_put")
+
+# PC-relative read-only literal followed by an aligned continuation.
+function stringArg(m, i, value)
+  if m.arm
+    # 0x10000040
+    word(m, 268435520 + i)
+  else
+    # 0x8d48
+    zPut(m.code, 36168, 2)
+    zPut(m.code, [61, 53, 21][i], 1)
+    word(m, 5)
+    zPut(m.code, 233, 1)
+  at = word(m, 0)
+  after = zStringZ(m.code, value)
+  if m.arm
+    pad = zBits(0 - after, 0, 3)
+    if pad > 0
+      zPut(m.code, 0, pad)
+  return fix(m, at, zPosition(m.code), false)
+
+function enterFrame(m, f)
+  m.scratch = len(f.regs)
+  extra = 0
+  for each op in f.ops
+    if op.name == "call" and len(op.args) > extra
+      extra = len(op.args)
+  if m.arm
+    # Save the slot base, ABI table, parameters and link register.
+    # 0xa9be53f3
+    word(m, 2847822835)
+    # 0xa9017bf5
+    word(m, 2835446773)
+    # 0xaa0003f4
+    word(m, 2852127732)
+    # 0xaa0103f5
+    word(m, 2852193269)
+  else
+    # 0x564155415441
+    zPut(m.code, 94838603207745, 6)
+    # 0xfd8949
+    zPut(m.code, 16615753, 3)
+    # 0xf68949
+    zPut(m.code, 16157001, 3)
+  immediate(m, 0, m.scratch + extra)
+  external(m, "rt_frame")
+  if m.arm
+    # 0xaa0003f3
+    word(m, 2852127731)
+  else
+    # 0xc48949
+    zPut(m.code, 12880201, 3)
+  for each i in range(0, f.argc)
+    if m.arm
+      # 0xf94002a0
+      word(m, 4181721760 + i * 1024)
+    else
+      # 0x868b49
+      zPut(m.code, 8817481, 3)
+      word(m, i * 8)
+      if objectType(f.regs[i])
+        # 0xc78948
+        zPut(m.code, 13076808, 3)
+    if objectType(f.regs[i])
+      external(m, "rt_copy")
+    saveRaw(m, i)
+  return true
+
+function leaveFrame(m, f)
+  kinds = []
+  for each k in f.regs
+    if objectType(k)
+      append(kinds, "o")
+    else
+      append(kinds, "i")
+  if m.arm
+    # 0xaa0003e2
+    word(m, 2852127714)
+    # 0xaa1303e0
+    word(m, 2853372896)
+  else
+    # 0xc28948
+    zPut(m.code, 12749128, 3)
+    # 0xe7894c
+    zPut(m.code, 15173964, 3)
+  stringArg(m, 1, zGlue(kinds, ""))
+  external(m, "rt_finish")
+  if m.arm
+    # 0xa9417bf5
+    word(m, 2839641077)
+    # 0xa8c253f3
+    word(m, 2831307763)
+    # 0xd65f03c0
+    word(m, 3596551104)
+  else
+    # 0xc35c415d415e41
+    zPut(m.code, 54989056265772609, 7)
+  return true
+
+function invokeNative(m, op)
+  for each i in range(0, len(op.args))
+    loadReg(m, 5, op.args[i])
+    saveRaw(m, m.scratch + i)
+  if m.arm
+    # 0xaa1403e0
+    word(m, 2853438432)
+  else
+    # 0xef894c
+    zPut(m.code, 15698252, 3)
+  address(m, 1, m.scratch)
+  return jumpTo(m, zNum(op.data), true)
+
+function invert(m)
+  if m.arm
+    # 0xd2400000
+    word(m, 3527409664)
+  else
+    # 0x01f08348
+    zPut(m.code, 32539464, 4)
+  return true
+
+function compareNative(m, op, isText)
+  if isText
+    external(m, "rt_equal")
+    if op == "!="
+      invert(m)
+    return true
+  k = locate(["==", "!=", "<", ">", "<=", ">="], op)
+  ensure(k >= 0, "unknown comparison")
+  if m.arm
+    # 0xeb01001f
+    word(m, 3942711327)
+    # 0x9a9f07e0
+    word(m, 2594113504 + [1, 0, 10, 13, 12, 11][k] * 4096)
+  else
+    # 0xf73948
+    zPut(m.code, 16202056, 3)
+    zPut(m.code, 15, 1)
+    zPut(m.code, [148, 149, 156, 159, 158, 157][k], 1)
+    # 0xc0b60fc0
+    word(m, 3233157056)
+  return true
+
+function nativeQuery(m, f, op)
+  hashed = op.name == "hash"
+  if hashed
+    stringArg(m, 0, op.data)
+    external(m, "rt_query")
+  else
+    loadReg(m, 0, op.args[0])
+    stringArg(m, 1, op.data)
+    external(m, "rt_stmt")
+  stop = len(op.args)
+  if op.name == "first"
+    stop = stop - 1
+  for each i in range(1, stop)
+    x = op.args[i]
+    if hashed
+      loadReg(m, 0, x)
+      external(m, "rt_hash_" + suffix(f, x))
+    else
+      immediate(m, 0, i)
+      loadReg(m, 1, x)
+      external(m, "rt_bind_" + suffix(f, x))
+  if not hashed
+    loadReg(m, 0, op.args[0])
+    if op.out < 0
+      return external(m, "rt_execute")
+    if op.name == "first" or op.name == "count"
+      stringArg(m, 1, f.regs[op.target].item)
+      if op.name == "first"
+        immediate(m, 2, op.args[stop])
+        external(m, "rt_first_" + suffix(f, op.out))
+      else
+        external(m, "rt_count")
+      return saveReg(m, f, op.out)
+    stringArg(m, 1, f.regs[op.out].item)
+    reader = "rt_rows"
+    if op.name == "column"
+      reader = "rt_column"
+    external(m, reader)
+    saveReg(m, f, op.out)
+  return true
+
+function calculation(m, operator, line)
+  immediate(m, 2, line)
+  if operator == "+"
+    return external(m, "rt_add_num")
+  if operator == "-"
+    return external(m, "rt_sub_num")
+  ensure(operator == "*", "unknown integer operation")
+  return external(m, "rt_product")
+
+function instruction(m, f, op, line)
+  k = op.name
+  d = op.data
+  x = op.out
+  a = op.args
+  if k == "skip"
+    return true
+  if k == "query" or k == "column" or k == "hash" or k == "first" or k == "count"
+    return nativeQuery(m, f, op)
+  if k == "jump"
+    return jumpTo(m, op.target, false)
+  if k == "next"
+    loadReg(m, 0, a[0])
+    immediate(m, 1, 1)
+    calculation(m, "+", line)
+    saveRaw(m, a[0])
+    return jumpTo(m, op.target, false)
+  if k == "branch"
+    loadReg(m, 5, a[0])
+    whenResult(m, d != "and")
+    return jumpTo(m, op.target, false)
+  if k == "return"
+    if len(a) == 0
+      immediate(m, 5, 0)
+    else
+      if objectType(f.result)
+        loadReg(m, 0, a[0])
+        external(m, "rt_copy")
+      else
+        loadReg(m, 5, a[0])
+    return jumpTo(m, len(f.ops) + 1, false)
+  if k == "call"
+    invokeNative(m, op)
+    return saveReg(m, f, x)
+  if k == "record"
+    external(m, "rt_record")
+    saveReg(m, f, x)
+    for each member in a
+      loadReg(m, 0, x)
+      loadReg(m, 1, member)
+      external(m, "rt_add_" + suffix(f, member))
+    return true
+  if k == "number"
+    immediate(m, 5, zNum(d))
+    return saveRaw(m, x)
+  if k == "boolean"
+    immediate(m, 5, truth(d == "true"))
+    return saveRaw(m, x)
+  if k == "text"
+    stringArg(m, 0, d)
+    external(m, "rt_literal")
+    return saveReg(m, f, x)
+  if k == "copy" and not objectType(f.regs[x])
+    loadReg(m, 5, a[0])
+    return saveRaw(m, x)
+  if k == "not"
+    loadReg(m, 5, a[0])
+    invert(m)
+    return saveRaw(m, x)
+  if k == "set"
+    loadReg(m, 0, a[0])
+    immediate(m, 1, zNum(d))
+    loadReg(m, 2, a[1])
+    return external(m, "rt_set_" + suffix(f, a[1]))
+  ensure(len(a) <= 5, "native service argument limit")
+  for each i in range(0, len(a))
+    loadReg(m, i, a[i])
+  if k == "math"
+    calculation(m, d, line)
+    return saveRaw(m, x)
+  if k == "compare"
+    compareNative(m, d, f.regs[a[0]].name == "text")
+    return saveRaw(m, x)
+  if k == "append"
+    return external(m, "rt_push_" + suffix(f, a[1]))
+  if k == "print" or k == "one" or k == "commit" or k == "digest"
+    return external(m, "rt_" + k)
+  if k == "begin"
+    external(m, "rt_begin")
+    whenResult(m, false)
+    return jumpTo(m, op.target, false)
+  if k == "changed"
+    external(m, "rt_changed")
+    whenResult(m, true)
+    if not m.arm
+      zPut(m.code, 233, 1)
+    ok = word(m, 0)
+    stringArg(m, 0, "rejected")
+    external(m, "rt_literal")
+    saveReg(m, f, x)
+    jumpTo(m, op.target, false)
+    return fix(m, ok, zPosition(m.code), false)
+  service = ""
+  if has(" length range sum series list copy ", " " + k + " ")
+    service = "rt_" + k
+  if k == "concat"
+    service = "rt_join"
+  if k == "builtin"
+    service = "r_" + d
+  if k == "format"
+    service = "rt_" + d
+    if d == "list"
+      service = "rt_show_list"
+  if k == "assert"
+    service = "rt_ensure"
+  if k == "field" or k == "index"
+    if k == "field"
+      immediate(m, 1, zNum(d))
+    service = "rt_get_" + suffix(f, x)
+  ensure(service != "", "unhandled native opcode " + k)
+  external(m, service)
+  return saveReg(m, f, x)
+
+function capabilities(app, target)
+  if app.tool or zFind(target, "linux-", 0) == 0 or target == "c11"
+    return true
+  for each grant in app.allowed
+    if zFind(grant, "database ", 0) == 0
+      ensure(grant == "database :memory:", "desktop preview requires an in-memory database")
+  for each fun in app.procs
+    for each op in fun.ops
+      if op.name == "builtin"
+        zLocation(op.line)
+        ensure(not has(" zSignBatch zCheckBatch zOpenBatch zSealBatch ", " " + op.data + " "), "batch operations require full OpenSSL")
+        if target == "windows-x86_64"
+          ensure(not has(" zGet zStart zListen zStream zMany zWaitAny zAwait zCancel ", " " + op.data + " "), "local HTTP requires POSIX")
+        ensure(not has(" signing_keys encryption_keys load_signing_keys load_encryption_keys save_key sign verify encrypt decrypt read_base64 write_base64 ", " " + op.data + " "), "operation requires the full OpenSSL runtime")
+        if target == "windows-x86_64"
+          ensure(op.data != "pack_text" and op.data != "unpack_text", "Windows preview has no zlib")
+  return true
+
+function direct(app, target, dest)
+  capabilities(app, target)
+  ensure(has(" linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64 ", " " + target + " "), "unknown machine target")
+  m = Machine(target == "linux-arm64" or target == "macos-arm64", target == "windows-x86_64", zBuffer(), [], [], [], [], 0, not app.tool and zFind(target, "linux-", 0) == 0)
+  for each f in app.procs
+    if not app.tool
+      for each j in range(0, len(f.ops))
+        if f.ops[j].name == "query" and f.ops[j].out >= 0
+          projectColumn(f, j)
+    append(m.addresses, zPosition(m.code))
+    m.jumps = []
+    m.labels = []
+    enterFrame(m, f)
+    prev = -1
+    for each op in f.ops
+      append(m.labels, zPosition(m.code))
+      line = op.line
+      if app.tool
+        line = 0
+      if not app.tool and prev != line
+        immediate(m, 0, line)
+        external(m, "r_zLocation")
+        prev = line
+      if op.name == "call" or op.name == "jump" or op.name == "branch"
+        prev = -1
+      instruction(m, f, op, line)
+    append(m.labels, zPosition(m.code))
+    immediate(m, 5, 0)
+    append(m.labels, zPosition(m.code))
+    leaveFrame(m, f)
+    for each branchFix in m.jumps
+      fix(m, branchFix.at, m.labels[branchFix.dest], false)
+  for each c in m.calls
+    fix(m, c.at, m.addresses[c.dest], true)
+  if m.compact
+    return zImage(m.code, dest, target + "-small")
+  return zImage(m.code, dest, target)
+# Bundled programs are read from the distribution next to this CLI.
+function sample(file, work)
+  source = zLoad(zAssets() + "/examples/" + file + ".titus")
+  app = checkSource(source, work, false)
+  capabilities(app, zHost())
+  execute(app, app.procs[0], [blank()])
+  return true
+
+function demonstration(name)
+  if name == "orders" or name == "batch" or name == "stock"
+    return sample(name, zAssets())
+  ensure(name == "shop" or name == "stream" or name == "api" or name == "database", "expected orders, stock, shop, stream, api, database or batch")
+  ensure(zFind(zHost(), "linux-", 0) == 0, "integrated demonstrations require the Linux distribution")
+  work = zPrivate()
+  base = zAssets() + "/examples/"
+  if name == "database"
+    zSave(work + "/items.csv", zLoad(base + "items.csv"))
+    sample("database-import", work)
+    return sample("database-list", work)
+  count = "3"
+  if name == "shop"
+    sample("shop-setup", work)
+    count = "7"
+  if zForkDemo()
+    server = zLoad(base + name + "-server.titus")
+    server = zGlue(zSplit(server, ":8765"), ":0")
+    server = zGlue(zSplit(server, "handle, 0)"), "handle, " + count + ")")
+    service = checkSource(server, work, false)
+    execute(service, service.procs[0], [blank()])
+    return true
+  port = zWaitPort()
+  src = zLoad(base + name + "-client.titus")
+  client = checkSource(zGlue(zSplit(src, ":8765"), ":" + text(port)), work, false)
+  execute(client, client.procs[0], [blank()])
+  return zEndDemo()
+# CLI, target selection and project layout are part of the TITUS program.
+function helpText()
+  print "TITUS 0.10.0-dev"
+  print "  titus demo [orders|stock|batch|shop|api|stream|database]"
+  print "  titus spec --json     titus check - --json"
+  print "  titus [run|check] FILE.titus"
+  print "  titus build FILE.titus [--target TARGET] -o EXECUTABLE"
+  print "  titus parallel -j N FILE.titus FILE.titus ..."
+  print "  titus check FILE.titus --json"
+  print "  targets: linux-x86_64 linux-arm64 macos-x86_64 macos-arm64 windows-x86_64 c11"
+  print "  titus emit FILE.titus [-o FILE.c]"
+  print "  titus convert FILE --to titus|python|rust [-o FILE | --project DIR]"
+  print "  titus self COMPILER.titus -o SEED.c   (trusted compiler source only)"
+  return true
+
+function originOf(path)
+  if ends(path, ".py")
+    return "python"
+  if ends(path, ".rs")
+    return "rust"
+  ensure(ends(path, ".titus"), "expected .titus, .py or .rs")
+  return "titus"
+
+function project(folder, code, target)
+  kit = zAssets() + "/ports/"
+  if target != "titus"
+    ensure(zLoad(kit + "LICENSE") != "", "install export support with make ports")
+  zMkdir(folder)
+  if target == "titus"
+    return zSave(folder + "/main.titus", code)
+  zSave(folder + "/LICENSE", zLoad(kit + "LICENSE"))
+  if target == "python"
+    zMkdir(folder + "/titus")
+    zSave(folder + "/titus/__init__.py", "")
+    for each name in ["portable.py", "crypto.py", "values.py", "syntax.py", "sql.py"]
+      zSave(folder + "/titus/" + name, zLoad(kit + name))
+    if has(code, "signing_keys") or has(code, "encryption_keys")
+      zSave(folder + "/requirements.txt", "cryptography>=50.0.0" + zChar(10))
+    return zSave(folder + "/main.py", code)
+  zMkdir(folder + "/src")
+  for each name in ["Cargo.toml", "Cargo.lock"]
+    zSave(folder + "/" + name, zLoad(kit + name))
+  zSave(folder + "/src/lib.rs", zLoad(kit + "lib.rs"))
+  return zSave(folder + "/src/main.rs", code)
+
+function writeResult(args, offset, code, target)
+  if len(args) == offset
+    print shorten(code, 0, 1)
+    return true
+  ensure(len(args) == offset + 2, "expected -o FILE")
+  if args[offset] == "--project" and target != "c"
+    return project(args[offset + 1], code, target)
+  ensure(args[offset] == "-o", "expected -o FILE")
+  return zSave(args[offset + 1], code)
+
+function buildNative(app, dest)
+  sqlite = false
+  crypto = false
+  compression = false
+  for each fun in app.procs
+    for each op in fun.ops
+      if op.name == "query" or op.name == "begin"
+        sqlite = true
+      if op.name == "digest"
+        crypto = true
+      if op.name == "builtin"
+        if op.data == "database"
+          sqlite = true
+        else
+          if op.data == "pack_text" or op.data == "unpack_text"
+            compression = true
+          else
+            if not has(" read_lines read_text write_text number ", " " + op.data + " ")
+              crypto = true
+  return zBuild(generate(app), dest, sqlite, crypto, compression)
+
+function parallelJobs(args)
+  ensure(len(args) >= 5 and args[2] == "-j", "usage: titus parallel -j N FILE.titus ...")
+  n = zNum(args[3])
+  ensure(n >= 1 and n <= 16 and len(args) <= 260, "1 to 16 jobs and at most 256 inputs")
+  files = []
+  jobs = []
+  for each i in range(4, len(args))
+    path = args[i]
+    ensure(ends(path, ".titus"), "expected a TITUS program")
+    program = checkSource(zLoad(path), zFolder(path), false)
+    for each grant in program.allowed
+      ensure(grant == "database :memory:" or zFind(grant, "read ", 0) == 0, "parallel requires read-only inputs and private in-memory databases")
+    capabilities(program, zHost())
+    append(files, path)
+    append(jobs, program)
+  child = zDispatch(files, n)
+  if child >= 0
+    execute(jobs[child], jobs[child].procs[0], [blank()])
+  return true
+
+function command(args)
+  if len(args) == 1
+    return helpText()
+  action = args[1]
+  if action == "parallel"
+    return parallelJobs(args)
+  if action == "spec"
+    ensure(len(args) == 2 or (len(args) == 3 and args[2] == "--json"), "usage: titus spec --json")
+    print zLoad(zAssets() + "/spec.json")
+    return true
+  if action == "check" and len(args) == 4 and args[2] == "--json"
+    args = [args[0], "check", args[3], "--json"]
+  jsonMode = action == "check" and len(args) == 4 and args[3] == "--json"
+  if jsonMode
+    zDiagnostic()
+  if action == "--version" or action == "-V"
+    print "TITUS 0.10.0-dev"
+    return true
+  if action == "--help" or action == "help" or action == "-h"
+    return helpText()
+  path = ""
+  if action == "demo"
+    if len(args) == 3
+      return demonstration(args[2])
+    ensure(len(args) == 2, "usage: titus demo")
+    action = "run"
+    path = zAssets() + "/demo.titus"
+  else
+    if len(args) == 2 and ends(action, ".titus")
+      path = action
+      action = "run"
+    else
+      ensure(len(args) >= 3, "missing source file; see titus --help")
+      path = args[2]
+  src = ""
+  base = "."
+  if path == "-" and action == "check"
+    path = "stdin.titus"
+    src = zStdin()
+  else
+    src = zLoad(path)
+    base = zFolder(path)
+  if action == "convert"
+    ensure(len(args) >= 5 and args[3] == "--to", "expected --to titus, python or rust")
+    code = convertSource(src, originOf(path), args[4], base)
+    return writeResult(args, 5, code, args[4])
+  ensure(originOf(path) == "titus", "expected a TITUS program")
+  app = checkSource(src, base, action == "self")
+  if action == "check" or action == "run"
+    capabilities(app, zHost())
+  if action == "check"
+    if jsonMode
+      print "{{""ok"":true,""diagnostics"":[]}}"
+      return true
+    ensure(len(args) == 3, "usage: titus check FILE.titus")
+    print "OK"
+    return true
+  if action == "run"
+    ensure(len(args) <= 3, "usage: titus run FILE.titus")
+    execute(app, app.procs[0], [blank()])
+    return true
+  if action == "emit"
+    return writeResult(args, 3, generate(app), "c")
+  if len(args) == 7 and args[3] == "--target" and args[5] == "-o"
+    ensure(action == "self" or action == "build", "unexpected target")
+    if args[4] == "c11"
+      return buildNative(app, args[6])
+    return direct(app, args[4], args[6])
+  ensure(len(args) == 5 and args[3] == "-o", "expected -o FILE; see titus --help")
+  if action == "build"
+    if zHost() == "c11"
+      return buildNative(app, args[4])
+    return direct(app, zHost(), args[4])
+  ensure(action == "self", "unknown command; see titus --help")
+  return zSave(args[4], generate(app))
+
+command(zArgs())

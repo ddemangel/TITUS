@@ -24,12 +24,25 @@ static int nibble(char c) {
 }
 
 static int unhex(const char *text, Byte *out, size_t n) {
+#ifdef TITUS_REUSE_PUBLIC
+    /* One-based values keep the entire unassigned byte range invalid. */
+    static const unsigned char value[256] = {
+        ['0']=1,['1']=2,['2']=3,['3']=4,['4']=5,['5']=6,['6']=7,['7']=8,
+        ['8']=9,['9']=10,['a']=11,['b']=12,['c']=13,['d']=14,['e']=15,['f']=16
+    };
+    for (size_t i=0;i<n;i++) {
+        unsigned a=value[(unsigned char)text[2*i]],b=value[(unsigned char)text[2*i+1]];
+        if (!a || !b) return 0;
+        out[i]=(Byte)(((a-1)<<4)|(b-1));
+    }
+#else
     for (size_t i = 0; i < n; i++) {
         int a = nibble(text[2 * i]), b = nibble(text[2 * i + 1]);
         if (a < 0 || b < 0)
             return 0;
         out[i] = (Byte)((a << 4) | b);
     }
+#endif
     return 1;
 }
 

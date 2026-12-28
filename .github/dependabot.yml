@@ -5,10 +5,10 @@ updates:
     schedule:
       interval: monthly
   - package-ecosystem: pip
-    directory: /
+    directory: /compat/0.7
     schedule:
       interval: weekly
   - package-ecosystem: npm
-    directory: /playground
+    directory: /compat/0.7/playground
     schedule:
       interval: weekly

@@ -1,0 +1,12 @@
+allow database ":memory:"
+db = database(":memory:")
+db sql
+  CREATE TABLE clients (name TEXT NOT NULL)
+for each name in ["O'Neil", "Zoé"]
+  db sql
+    INSERT INTO clients VALUES ({name})
+
+for each name in ["O'Neil", "Léo", "Zoé"]
+  rows = db sql
+    SELECT name FROM clients WHERE name = {name}
+  print len(rows)

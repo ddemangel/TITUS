@@ -63,8 +63,17 @@ static long long db_open(const char *path) {
             return i;
     if (ndbs == 16)
         fail("too many databases");
+#if defined(TITUS_FLOW) && !defined(_WIN32)
+#ifndef SQLITE_OPEN_NOMUTEX
+#define SQLITE_OPEN_NOMUTEX 0x00008000
+#endif
+    /* One owning thread. Crypto workers never see this handle. */
+    const int mode = SQLITE_OPEN_NOMUTEX;
+#else
+    const int mode = 0;
+#endif
     if (sqlite3_open_v2(path, &dbs[ndbs].con,
-                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW,
+                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW | mode,
                         NULL) != SQLITE_OK)
         fail("cannot open database");
     if (sqlite3_exec(dbs[ndbs].con, "PRAGMA trusted_schema=OFF", NULL, NULL, NULL) != SQLITE_OK ||

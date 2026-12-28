@@ -1,0 +1,75 @@
+# Changelog
+
+## 0.7.0 · Experimental · 2026-12-27
+
+- Added `titus verify` with selectable execution paths and an independent expected output. The signed shop now checks the number of sales with `ensure` in TITUS, Python and Rust.
+- Reused parsed SQL in interpreted loops while binding fresh parameter values. Stopped `titus check` after native type and SQL checking.
+- Added opt-in `--incremental` runtime object reuse to local direct builds. The compiler still checks and assembles the application on each build.
+- Added portable verification to the local VS Code extension and aligned the CLI, packages, Studio, offline shop and publication checks.
+- See [release notes](docs/RELEASE_0.7.0.md), [validation](docs/VALIDATION.md) and [implementation languages](README.md#what-is-written-in-titus).
+
+## 0.6.0a1 · Experimental alpha
+
+- Try a signed order in [the offline shop](TITUS-Boutique.html) or use `titus demo shop` for a loopback client and server. The original `titus demo all` output remains stable.
+- Added `titus run -` and five [commented programs](examples/README.md) with generated Python and Rust sources.
+- Added `titus convert` for the portable subset. Generate independent project directories with `--project`. The HTTP shop stays in TITUS.
+- Both native backends now reuse up to 32 prepared application writes across connections, keyed by connection and query text. Queries with result columns and internal receipt statements stay outside the cache.
+- Added local [validation instructions](docs/VALIDATION_0.6.0a1.md), conversion checks and browser tests.
+
+## 0.5.0a1 · Experimental alpha
+
+- Moved native expression parsing and C11 application generation into TITUS. Added a two-generation rebuild check with the existing host type checker.
+- Added optional text packets, compact native builds, incremental range iteration and linear native list formatting.
+- Added ordered streaming JSON reads, wait-any and cancellation of queued reads. Try `titus demo stream` for a local SQLite archive with duplicate delivery.
+- Added an opt-in RustCrypto provider for ephemeral keys, with interoperability tests. Existing native builds still use OpenSSL.
+- See [build instructions](docs/PERFORMANCE_FR.md) and [validation](docs/VALIDATION_0.5.0a1.md).
+
+## 0.4.0a1 · Experimental alpha
+
+- Added optional CPython bytecode applications, ordered parallel JSON reads and a persistent meter example with retries, CSV input, JSON rules and decimal output.
+- Optimized integer range sums and added differential tests for decimal rounding, shadowed functions and intermediate overflow.
+- Added experimental Zig targets for WASI and Windows, a standalone CLI build and a self-recompiling TITUS subset with a C++ runtime.
+- Added four-mode SQLite contention checks and a versioned demo contract. See [0.4 validation](docs/VALIDATION_0.4.0a1.md) and [milestones](docs/ROADMAP_FR.md).
+
+## 0.3.0a4 · Experimental alpha
+
+- Added optional direct x86-64 and ARM64 assembly generation for Linux and macOS. Use `titusc input.titus --backend direct` or inspect the assembly with `titusc input.titus -S`.
+- Shared the native type checker and instruction stream between the established C11 output and the new generator. C11 stays the default.
+- Added a fixed interface to the existing C runtime, a three-way `titus demo compiler` and regression checks for control flow, checked arithmetic, SQLite, retry receipts and key interoperability.
+- See [target validation](docs/VALIDATION_0.3.0a4.md). macOS binaries were cross-linked only.
+
+## 0.3.0a3 · Experimental alpha
+
+- Added optional `titus check --against snapshot.db` for a single declared SQLite target. The check compares column layouts on closed backups without running the application.
+- Added `titus demo schema` and `titus new schema` to illustrate swapped addresses. The bundled CSV importer now names its target columns.
+- Retained the parser, interpreter, compiler, SQLite binder and native runtime from 0.3.0a2. No new syntax or automatic database access.
+
+## 0.3.0a2 · Experimental alpha
+
+- Added local SQLite `once` blocks with a shared receipt format, strict single-row expectations, optional result capture and coordinated rollback in the interpreter and C11 backend.
+- Added five editable before/after programs with `titus demo cases`, a dual-output Studio, a VS Code snippet and tests for disk-backed competing processes, retries and interruption.
+- Unified the display of integer negative zero across engines. Explicit decimal scales are preserved. Review any messages relying on the old textual spelling `-0` before signing or comparing them.
+
+## 0.3.0a1 · 2026-12-26 · Development snapshot
+
+- Added install, demo, project generation and offline editor commands. Six runnable projects and a local VS Code extension are included.
+- Added decimal JSON, CSV, UTF-8 and binary file operations, explicit write permissions, HTTP JSON clients, parallel GET and a loopback test API.
+- Added locked local function/type modules and ensure to both engines, checked native sum over a range and lazy crypto loading in the interpreter.
+- Retained the original C cryptographic implementation, file formats, guided demo and regression cases. Added integration and browser checks.
+
+## 0.2.0 · 2026-12-26
+
+- Adopted TITUS, `.titus` sources, `titus` and `titusc` commands and installable Python distributions.
+- Shared the expression grammar, SQL binder and structural diagnostics between engines. Added explicit quote and brace escaping.
+- Extended ML-DSA-65 to native executables. Added ML-KEM-768 with HKDF-SHA-256 and AES-256-GCM, plus encrypted PKCS#8 persistence on both backends.
+- Preserved integer precision in SQLite, added result schema checks, closed connections deterministically and moved bundled SQL examples into memory.
+- Added native masked output, integer totals, safer list type inference, runtime allocation accounting and explicit build destinations.
+- Added the bilingual offline demo, browser export checks, package checks and opt-in release workflows.
+
+### Migrating prototype programs
+
+Rename source extensions to `.titus`. Use literal `allow` paths at top level. Indent consistently with spaces. Use doubled quotes and braces for literal characters. Replace raw SQL parameters with unquoted `{name}` bindings and use the supported statement families in the manual. Run the tests on disposable databases before using persistent data. Compile from source again for this release. The Python package requires Python 3.11 or newer.
+
+## 0.1 · Prototype
+
+Interpreter, typed C backend, records, lists, SQLite and interpreter-only signatures.

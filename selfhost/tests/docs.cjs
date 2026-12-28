@@ -1,0 +1,69 @@
+// Run from the checkout root with Node. The distributed CLI needs no host tools.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { createHash } = require('node:crypto')
+const { execFileSync } = require('node:child_process')
+const read = f => fs.readFileSync(f, 'utf8')
+const json = f => JSON.parse(read(f))
+const cli = path.resolve('platforms/linux-x86_64/bin/titus')
+const root = process.cwd()
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'titus-docs-'))
+function run(name, ...args) {
+  return execFileSync(name, args, {cwd: temp, env:{PATH:'/no-tools'}, encoding:'utf8', timeout:20000})
+}
+function program(name, text, expected) {
+  const source = path.join(temp, name + '.titus')
+  const output = path.join(temp, name)
+  fs.writeFileSync(source, text)
+  assert.equal(JSON.parse(run(cli, 'check', source, '--json')).ok, true)
+  assert.equal(run(cli, 'run', source), expected, source)
+  run(cli, 'build', source, '-o', output)
+  assert.equal(run(output), expected, output)
+}
+try {
+  const spec = json('selfhost/spec.json')
+  assert.deepEqual(JSON.parse(run(cli, 'spec', '--json')), spec)
+  assert.equal(run(cli, '--version'), 'TITUS ' + spec.version + '\n')
+  assert.equal(json('editors/vscode/package.json').version, spec.version)
+  for (const e of spec.examples) program('spec-' + e.name, e.source, e.stdout)
+  const docs = ['README.md','MANUAL.md','docs/GUIDE_FR.md','SECURITY.md','CONTRIBUTING.md',
+                'benchmarks/README.md','examples/README.md','platforms/NOTICE.md','selfhost/README.md','VERIFICATION-0.10.md']
+  for (const f of docs) {
+    for (const link of read(f).split('](').slice(1)) {
+      const file = link.split(')')[0].split('#')[0]
+      if (file && !file.includes('://')) assert.ok(fs.existsSync(path.resolve(path.dirname(f),file)), f + ' -> ' + file)
+    }
+  }
+  for (const [file, wants] of [
+    ['README.md', ['applied\nreplay\nreplay\n8\n', 'True\nFalse\n']],
+    ['docs/GUIDE_FR.md', ['True\nFalse\n','650\n']]
+  ]) {
+    const blocks = read(file).split('```titus\n').slice(1)
+    assert.equal(blocks.length, wants.length)
+    blocks.forEach((s,i) => program(path.basename(file) + i, s.split('```')[0], wants[i]))
+  }
+  const quick = path.join(root, 'examples/quickstart')
+  const recipes = fs.readdirSync(quick).filter(s=>s.endsWith('.titus'))
+  assert.equal(recipes.length,5)
+  for (const src of recipes) {
+    assert.equal(run(cli,'run',path.join(quick,src)),read('selfhost/tests/expected/' + src.slice(0,-6) + '.txt'))
+  }
+  const data = json('benchmarks/samples.json')
+  assert.equal(createHash('sha256').update(fs.readFileSync(cli)).digest('hex'),data.sha256.titus10)
+  const median = (task,key) => {
+    const a = [...data.samples[task][key]].sort((a,b)=>a-b)
+    return a[Math.floor(a.length / 2)]
+  }
+  const readme = read('README.md')
+  for (const [task,ref,variant,scale] of [
+    ['batch','batch1','batch4',1000],['build','c11_10','direct10',1],
+    ['find','direct09','direct10',1],['identity','direct09','direct10',1]
+  ]) {
+    for(const key of [ref,variant]) assert.ok(readme.includes((median(task,key)/scale).toFixed(3)), task + '/' + key)
+  }
+  console.log('README, French guide, spec examples, links, recipes and published medians passed')
+} finally {
+  fs.rmSync(temp,{recursive:true,force:true})
+}

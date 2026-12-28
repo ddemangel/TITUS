@@ -2,7 +2,7 @@
   "name":"titus-language",
   "displayName":"TITUS • Local tools",
   "description":"TITUS syntax, snippets, run, verification, native check and build commands.",
-  "version":"0.7.0",
+  "version":"0.10.0-dev",
   "publisher":"ddemangel",
   "license":"MIT",
   "private":true,
@@ -17,7 +17,7 @@
     "snippets":[{"language":"titus","path":"./snippets.json"}],
     "commands":[
       {"command":"titus.run","title":"TITUS: Run file"},
-      {"command":"titus.verify","title":"TITUS: Verify portable file (bytecode, Python and round trip)"},
+      {"command":"titus.verify","title":"TITUS: Check diagnostics as JSON"},
       {"command":"titus.check","title":"TITUS: Check native subset"},
       {"command":"titus.build","title":"TITUS: Build native executable"}
     ],

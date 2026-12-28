@@ -1,3 +1,10 @@
 * text=auto eol=lf
 *.webp binary
 *.wasm binary
+*.kit binary
+*.o binary
+*.exe binary
+platforms/*/bin/titus binary
+selfhost/seed.c linguist-generated=true
+platforms/** linguist-vendored=true
+compat/0.7/** linguist-vendored=true

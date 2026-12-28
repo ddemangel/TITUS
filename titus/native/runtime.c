@@ -6,12 +6,34 @@
 #include <string.h>
 
 static int depth = 0, current_line = 0;
+#ifdef TITUS_FLOW
+#include <setjmp.h>
+#define TT_LOCAL _Thread_local
+static TT_LOCAL size_t live_objects;
+static TT_LOCAL jmp_buf *handler;
+static TT_LOCAL char caught[1100];
+static TT_LOCAL int caught_line;
+static void capture_fault(const char *reason){
+    if(!caught[0]){
+        caught_line=current_line;
+        snprintf(caught,sizeof caught,"%s",reason);
+    }
+}
+#else
 static size_t live_objects = 0;
+#endif
 #ifdef TITUS_USES_ONCE
 static void once_abort(void);
 #endif
 static void fail(const char *m) {
+#ifdef TITUS_FLOW
+    if(handler){capture_fault(m);longjmp(*handler,1);}
+#endif
     fflush(stdout);
+#ifdef TITUS_DIAGNOSTICS
+    if (json_diagnostics) report_json(current_line, m);
+    else
+#endif
     fprintf(stderr, "TITUS error at line %d: %s\n", current_line, m);
 #ifdef TITUS_USES_ONCE
     once_abort();
@@ -44,6 +66,9 @@ struct Obj {
     unsigned long long mask;
     void *opaque;
     void (*destroy)(void *);
+#ifdef TITUS_FLOW
+    size_t tracker;
+#endif
 };
 
 static void *grow(void *p, size_t n) {
@@ -52,9 +77,27 @@ static void *grow(void *p, size_t n) {
         fail("out of memory");
     return p;
 }
+#ifdef TITUS_FLOW
+static TT_LOCAL size_t spare_count,used_slots,slot_capacity;
+static TT_LOCAL Obj *spare[128], **tracked;
+static void free_spares(void){while(spare_count)free(spare[--spare_count]);}
+#endif
 static Obj *new_obj(int kind) {
+#ifdef TITUS_FLOW
+    Obj *o=spare_count?spare[--spare_count]:grow(NULL, sizeof *o);
+#else
     Obj *o = grow(NULL, sizeof *o);
+#endif
     *o = (Obj){.refs = 1, .kind = kind};
+#ifdef TITUS_FLOW
+    if(handler){
+        if(used_slots==slot_capacity){
+            slot_capacity=slot_capacity?slot_capacity*2:32;
+            tracked=grow(tracked,slot_capacity*sizeof *tracked);
+        }
+        tracked[used_slots++]=o;o->tracker=used_slots;
+    }
+#endif
     live_objects++;
     return o;
 }
@@ -75,6 +118,10 @@ static void release(Obj *o) {
                 release(o->items[i].o);
     free(o->bytes);
     free(o->items);
+#ifdef TITUS_FLOW
+    if(o->tracker)tracked[o->tracker-1]=NULL;
+    if(spare_count<128){spare[spare_count++]=o;return;}
+#endif
     free(o);
 }
 /* store an already owned reference / a borrowed one */

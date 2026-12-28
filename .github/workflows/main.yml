@@ -11,14 +11,14 @@ jobs:
     uses: ./.github/workflows/action.yml
 
   release:
-    name: Publish and verify TITUS 0.7.0
+    name: Publish and verify the 0.10.0-dev preview
     needs: checks
     if: >-
       github.repository == 'ddemangel/TITUS' &&
       github.ref == 'refs/heads/main' &&
-      startsWith(github.event.head_commit.message, 'Release TITUS 0.7.0 (')
+      startsWith(github.event.head_commit.message, 'Release TITUS 0.10.0-dev (')
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -27,45 +27,29 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: titus-python
+          name: titus-native-0.10.0-dev
           path: dist/
-      - name: Check version and prepare the tested downloads
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -Fx '__version__ = "0.7.0"' titus/_version.py
-          test "$(ls -A dist | wc -l)" -eq 2
-          test -s dist/titus_lang-0.7.0-py3-none-any.whl
-          test -s dist/titus_lang-0.7.0.tar.gz
-          cp TITUS-Boutique.html titus/studio.html dist/
-          (cd dist && sha256sum -- *.whl *.tar.gz *.html > SHA256SUMS)
-      - name: Publish on the tested main commit and verify Latest
+      - name: Publish preview for the checked main commit
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          tag=v0.7.0
+          tag=v0.10.0-dev
           test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(ls -A dist | wc -l)" -eq 6
+          (cd dist && sha256sum -c SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             test "$(gh api "$repo/git/matching-refs/tags/$tag" --jq 'length')" = 0
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest --title "TITUS 0.7.0" --notes-file docs/RELEASE_0.7.0.md \
-              dist/titus_lang-0.7.0-py3-none-any.whl dist/titus_lang-0.7.0.tar.gz \
-              dist/TITUS-Boutique.html dist/studio.html dist/SHA256SUMS
+              --prerelease --latest=false --title "TITUS 0.10.0-dev · Native preview" \
+              --notes-file docs/RELEASE_0.10.0-dev.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
           fi
           test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
-          for attempt in 1 2 3 4 5; do
-            if gh api "$repo/releases/latest" | jq -e --arg tag "$tag" '
-                .tag_name == $tag and (.prerelease | not) and (.draft | not)
-                and ([.assets[].name] | sort) == (["TITUS-Boutique.html", "studio.html",
-                  "SHA256SUMS", "titus_lang-0.7.0-py3-none-any.whl", "titus_lang-0.7.0.tar.gz"] | sort)
-                and all(.assets[]; .state == "uploaded" and .size > 0)'; then
-              echo "Latest = $tag at $GITHUB_SHA, five assets verified" | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "Release verification failed" >&2
-          exit 1
+          gh api "$repo/releases/tags/$tag" | jq -e '
+            .prerelease and (.draft | not) and (.assets | length == 6)
+            and all(.assets[]; .state == "uploaded" and .size > 0)'
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir verified
+          diff -qr dist verified
+          echo "Verified $tag at $GITHUB_SHA with five downloads and checksums" >> "$GITHUB_STEP_SUMMARY"

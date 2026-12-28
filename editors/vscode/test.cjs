@@ -23,19 +23,19 @@ extension.activate(context);
  for(const cmd of ["run","check","build"]) {
    await commands["titus."+cmd]();
    const proc=tasks.at(-1).proc;
-   assert.deepEqual(proc.args,[cmd,fixture]);
+   assert.deepEqual(proc.args,cmd==="build"?[cmd,fixture,"-o",fixture.slice(0,-6)+(process.platform==="win32"?".exe":"")]:[cmd,fixture]);
    if(cmd!=="build" && process.env.TEST_TITUS) {
      const out=require("node:child_process").execFileSync(proc.exe,proc.args,proc.opts).toString();
-     assert(out.includes(cmd==="run"?"2 carnets":"passed"));
+     assert(out.includes(cmd==="run"?"2 carnets":"OK"));
    }
  }
  doc.uri.fsPath=path.resolve(__dirname,"../../examples/quickstart/04_orders_with_signature.titus");
  await commands["titus.verify"]();
  const verify = tasks.at(-1).proc;
- assert.deepEqual(verify.args, ["verify",doc.uri.fsPath,"--engines","bytecode","python","roundtrip"]);
+ assert.deepEqual(verify.args, ["check",doc.uri.fsPath,"--json"]);
  if(process.env.TEST_TITUS) {
    const result=require("node:child_process").execFileSync(verify.exe,verify.args,verify.opts);
-   assert(result.toString().includes("PASS 4 executions agree"));
+   assert(JSON.parse(result.toString()).ok);
  }
  vscode.workspace.isTrusted=false;
  await commands["titus.run"]();assert.equal(errors.length,1);assert.equal(tasks.length,4);

@@ -11,7 +11,96 @@ permissions:
   contents: read
 
 jobs:
+  linux:
+    name: Native Linux and self-hosting
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install build and test dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends build-essential file libssl-dev openssl libsqlite3-dev zlib1g-dev ca-certificates
+      - name: Check delivered images, source, interpreter and two compilers
+        run: |
+          sha256sum --quiet -c SHA256SUMS
+          make distribution
+          make parity
+          sh selfhost/tests/corpus.sh > /tmp/actual.tsv
+          cmp /tmp/actual.tsv selfhost/results/programmes.tsv
+      - name: Bootstrap, install and test in an isolated toolchain
+        run: |
+          make isolated
+          make test
+          make sanitize
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+          ASAN_OPTIONS: detect_leaks=0
+      - name: Check benchmark outputs without timing thresholds
+        run: bash benchmarks/run.sh smoke
+
+  arm64:
+    name: Linux ARM64 on hardware
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends zlib1g libzstd1
+          sha256sum --quiet -c SHA256SUMS
+          export TITUS_TEST_CLI="$PWD/platforms/linux-arm64/bin/titus"
+          sh selfhost/tests/desktop.sh
+          PATH=/no-tools "$TITUS_TEST_CLI" self platforms/compiler.titus --target linux-arm64 -o /tmp/rebuilt
+          cmp /tmp/rebuilt "$TITUS_TEST_CLI"
+          sh selfhost/tests/parity.sh run
+          sh selfhost/tests/parity.sh direct
+
+  desktop:
+    name: Stock demo and native build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - if: runner.os == 'macOS'
+        run: sh selfhost/tests/desktop.sh
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\selfhost\tests\desktop.ps1
+
+  examples:
+    name: Documentation, measurements and VS Code integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: |
+          node selfhost/tests/docs.cjs
+          TEST_TITUS="$PWD/platforms/linux-x86_64/bin/titus" node editors/vscode/test.cjs
+
   portable:
+    name: Legacy 0.7 with Python ${{ matrix.python }}
+    defaults:
+      run:
+        working-directory: compat/0.7
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
@@ -36,6 +125,10 @@ jobs:
           python -m unittest discover -s tests -p test_docs.py -v
 
   native:
+    name: Legacy 0.7 native
+    defaults:
+      run:
+        working-directory: compat/0.7
     runs-on: ubuntu-24.04
     container: python:3.13-trixie
     timeout-minutes: 15
@@ -74,6 +167,10 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   conversion:
+    name: Legacy 0.7 conversion on ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: compat/0.7
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -102,6 +199,10 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/build/portable
 
   package:
+    name: Legacy 0.7 package
+    defaults:
+      run:
+        working-directory: compat/0.7
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -122,7 +223,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: titus-python
-          path: dist/
+          path: compat/0.7/dist/
           if-no-files-found: error
           retention-days: 7
 
@@ -139,3 +240,19 @@ jobs:
 
   playground:
     uses: ./.github/workflows/playground.yml
+
+  packages:
+    name: Native distribution archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash selfhost/tests/package.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: titus-native-0.10.0-dev
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

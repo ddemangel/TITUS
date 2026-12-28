@@ -12,12 +12,13 @@ function activate(context) {
       if (doc.isDirty && !(await doc.save())) return;
       const exe = vscode.workspace.getConfiguration("titus").get("executable", "titus");
       const source = doc.uri.fsPath;
-      const args = [command, source];
-      if (command === "verify") args.push("--engines", "bytecode", "python", "roundtrip");
-      const process = new vscode.ProcessExecution(exe, args, {cwd:path.dirname(source)});
+      const args = [command === "verify" ? "check" : command, source];
+      if (command === "verify") args.push("--json");
+      if (command === "build") args.push("-o",source.slice(0,-6)+(process.platform==="win32"?".exe":""));
+      const execution = new vscode.ProcessExecution(exe, args, {cwd:path.dirname(source)});
       const task = new vscode.Task({type:"titus",command,file:source},
         vscode.workspace.getWorkspaceFolder(doc.uri) || vscode.TaskScope.Global,
-        command + " " + path.basename(source), "TITUS", process, []);
+        command + " " + path.basename(source), "TITUS", execution, []);
       await vscode.tasks.executeTask(task);
     });
     context.subscriptions.push(action);

@@ -1,0 +1,10 @@
+pair = signing_keys()
+recipient = encryption_keys()
+for each i in range(0, 256)
+  msg = "shop {i}"
+  proof = sign(msg, pair.private)
+  ensure(verify(msg, proof, pair.public), "expected original")
+  ensure(not verify(msg + "0", proof, pair.public), "unexpected change")
+  envelope = encrypt(msg, recipient.public)
+  ensure(decrypt(envelope, recipient.private) == msg, "mismatch")
+print "verified"
