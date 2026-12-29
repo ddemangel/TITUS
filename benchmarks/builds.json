@@ -1,13 +1,25 @@
 {
   "measuredCompiler": "40ff47347c1ffbf8691e1ef6fbab89d91e173a8fa3259d5478f516fe8d0c98bc",
-  "currentCompiler": "1f489d1b46cc6133b90bcc5e8e7c78f9c8eee3cda1d40529b58bb0ad4c3826c3",
+  "currentCompiler": "f6f29d74d3a39411bd4688ab1cc96a3d790ba8cd3714ebf1b8024823fb5a8661",
   "programs": {
-    "batch.titus": "cfc06c920a734c840b91755e246933346776d24f0a409ecc2c2e7b8f90beb211",
-    "batched.titus": "de43752dc2c534fbb90e7b21850f40f75a7f3933f3de779857549ca941ea1cb4",
-    "find.titus": "d8074517aeb0c1b071403893441cfdfe8894cf4ca6684ceffa01adf28aec208c",
-    "identity.titus": "6e1313bda74cdb8e4ddfba868e35b82e0fd83029de61aaf8790151c5d8c4c71b",
-    "lookup.titus": "c1722ce8b28573701e72469dcaf98ed24027fc5a31d40c91bd428a59a32f9580",
-    "orders.titus": "195754288cb2e14086ef1dc6979cded2cb1667a79a1017181af6a77f6f98dd9a",
-    "read.titus": "b00a423afa3a40e125ce806bf2120d2b9fc518ea2e3a5c95110e14614afa4c39"
+    "batch.titus": "418dfe6b39c4d7807336a3484d3910cec97706eef84b70c34a03cf688a523081",
+    "batched.titus": "1c09f9ed8e4c2cfdc86d4a13b7fc5665e672da43237204fd51aaa00230f0e3af",
+    "find.titus": "57b34efa91f9424c4ea4b4fd7428b9c79eb0bd7eac59a684e2d1bc73d099d413",
+    "identity.titus": "477f3e710091caa28c3ba531c48857faca1207233bae893b472049cba8b66e7d",
+    "lookup.titus": "3e152a536ed2289707d0003a96d55ad2cf2f58a551b5ed409305669904a2b879",
+    "orders.titus": "a47b19b437a7582c13cbfe36f168b39275d62f14867da8b4b45f49d37f355ee5",
+    "read.titus": "bd9a88b7c4bb3c981fdae8a13f5436a539bf2f64b3c02cd299ec51da32974f71"
+  },
+  "release0100": {
+    "currentCompiler": "1f489d1b46cc6133b90bcc5e8e7c78f9c8eee3cda1d40529b58bb0ad4c3826c3",
+    "programs": {
+      "batch.titus": "cfc06c920a734c840b91755e246933346776d24f0a409ecc2c2e7b8f90beb211",
+      "batched.titus": "de43752dc2c534fbb90e7b21850f40f75a7f3933f3de779857549ca941ea1cb4",
+      "find.titus": "d8074517aeb0c1b071403893441cfdfe8894cf4ca6684ceffa01adf28aec208c",
+      "identity.titus": "6e1313bda74cdb8e4ddfba868e35b82e0fd83029de61aaf8790151c5d8c4c71b",
+      "lookup.titus": "c1722ce8b28573701e72469dcaf98ed24027fc5a31d40c91bd428a59a32f9580",
+      "orders.titus": "195754288cb2e14086ef1dc6979cded2cb1667a79a1017181af6a77f6f98dd9a",
+      "read.titus": "b00a423afa3a40e125ce806bf2120d2b9fc518ea2e3a5c95110e14614afa4c39"
+    }
   }
 }

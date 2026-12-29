@@ -1,4 +1,4 @@
-# TITUS 0.10.0 · Atelier pratique
+# TITUS 0.10.1 · Atelier pratique
 
 > Archive 0.7 · [Document historique complet](https://github.com/ddemangel/TITUS/blob/v0.7.0/docs/ATELIER_FR.md) · [TITUS 0.10](../README.md) · [Guide actuel](GUIDE_FR.md) · [Migration](../MANUAL.md)
 

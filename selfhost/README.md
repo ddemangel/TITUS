@@ -18,7 +18,7 @@ cmp rebuilt "$T"
 
 ## Reconstruction depuis les sources
 
-Pour partir du C sans lancer de programme TITUS précompilé, téléchargez [TITUS-0.10.0-source.tar.gz](https://github.com/ddemangel/TITUS/releases/download/v0.10.0/TITUS-0.10.0-source.tar.gz) et vérifiez sa somme dans [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.10.0/SHA256SUMS). Cette archive inclut `selfhost/seed.c` et les sources nécessaires aux commandes ci-dessous. Elle omet les binaires de plateforme. Les archives automatiques de GitHub correspondent au contenu du dépôt.
+Pour partir du C sans lancer de programme TITUS précompilé, téléchargez [TITUS-0.10.1-source.tar.gz](https://github.com/ddemangel/TITUS/releases/download/v0.10.1/TITUS-0.10.1-source.tar.gz) et vérifiez sa somme dans [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.10.1/SHA256SUMS). Cette archive inclut `selfhost/seed.c` et les sources nécessaires aux commandes ci-dessous. Elle omet les binaires de plateforme. Les archives automatiques de GitHub correspondent au contenu du dépôt.
 
 Pour une reconstruction depuis le C et les sources TITUS, l’environnement testé est Debian 13 avec make, GCC, binutils, OpenSSL 3.5 avec les algorithmes requis, SQLite 3, zlib et leurs fichiers de développement. Les tests emploient des utilitaires POSIX et le client OpenSSL. Lancez ces commandes depuis la racine.
 
@@ -26,7 +26,7 @@ Pour une reconstruction depuis le C et les sources TITUS, l’environnement test
 make
 make test
 make isolated
-make install PREFIX="$HOME/.local/opt/titus-0.10.0"
+make install PREFIX="$HOME/.local/opt/titus-0.10.1"
 ```
 
 `make isolated` crée une arborescence temporaire et un chemin de recherche limité. Il vérifie l’absence de Python, Cargo et rustc dans ce chemin, reconstruit avec la chaîne C, teste les moteurs, installe la commande et exécute un programme sans outils dans le PATH. `make sanitize` instrumente le C avec AddressSanitizer et UndefinedBehaviorSanitizer. `make distribution` et `make parity` ciblent les binaires fournis sur Linux x86-64. Pour les vérifications ARM64 facultatives, renseignez `QEMU` avec le chemin absolu de qemu-aarch64 et `SYSROOT` avec une racine ARM64 Debian 13.

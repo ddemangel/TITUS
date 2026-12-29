@@ -4,7 +4,9 @@ For independent orders, the biggest gain here came from processing 1,000 message
 
 ## Release measurements
 
-The [0.10.0 run](release.tsv) used the compiler identified by `currentCompiler` in [builds.json](builds.json) on Debian 13 x86-64. The full script checked the output of each trial. The median for 10,000 orders with the same batch program fell from 16.908 s with one worker to 5.456 s with four. The sequential program took 16.657 s. Earlier preview results are preserved below.
+The [0.10.0 run](release.tsv) used the compiler identified by `release0100.currentCompiler` in [builds.json](builds.json) on Debian 13 x86-64. The full script checked the output of each trial. The median for 10,000 orders with the same batch program fell from 16.908 s with one worker to 5.456 s with four. The sequential program took 16.657 s. Earlier preview results are preserved below.
+
+The top-level hashes in `builds.json` verify the 0.10.1 compiler and programs. All timings below refer to the earlier builds named in each table.
 
 ## Run it yourself
 

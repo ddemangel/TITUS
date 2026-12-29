@@ -1,4 +1,4 @@
-# TITUS 0.10.0
+# TITUS 0.10.1
 
 **TITUS IS THE ULTIMATE SIMPLICITY**
 *Write less. Build safer.*
@@ -7,7 +7,7 @@ Une boutique reçoit trois fois la même commande. Comment enregistrer une seule
 
 ## Essayer la boutique sur Linux x86-64
 
-[Téléchargez TITUS 0.10.0](https://github.com/ddemangel/TITUS/releases/tag/v0.10.0). Ouvrez un terminal dans le dossier décompressé sur un système avec glibc 2.38 ou supérieure.
+[Téléchargez TITUS 0.10.1](https://github.com/ddemangel/TITUS/releases/tag/v0.10.1). Ouvrez un terminal dans le dossier décompressé sur un système avec glibc 2.38 ou supérieure.
 
 ```sh
 export PATH="$PWD/platforms/linux-x86_64/bin:$PATH"
@@ -15,7 +15,28 @@ titus --version
 titus demo shop
 ```
 
-La commande de version doit afficher `TITUS 0.10.0`. Le résultat de la démo contient `applied` puis deux fois `replay`. Le client voit ensuite un refus 403 pour le message modifié et un conflit 409. Le stock final est de **8 carnets**. Les clés de démonstration sont jetables. Le [client](../titus/apps/shop/client.titus), le [serveur](../titus/apps/shop/server.titus) et le [schéma](../titus/apps/shop/setup.titus) sont modifiables.
+La commande de version doit afficher `TITUS 0.10.1`. Le résultat de la démo contient `applied` puis deux fois `replay`. Le client voit ensuite un refus 403 pour le message modifié et un conflit 409. Le stock final est de **8 carnets**. Les clés de démonstration sont jetables. Le [client](../titus/apps/shop/client.titus), le [serveur](../titus/apps/shop/server.titus) et le [schéma](../titus/apps/shop/setup.titus) sont modifiables.
+
+## Créez votre première boutique
+
+Enregistrez ces cinq lignes dans `boutique.titus`. Un client achète deux carnets à 6,50 € sur les dix disponibles. Le prix est exprimé en centimes.
+
+```titus
+stock = 10
+quantite = 2
+centimes = 650
+print quantite * centimes
+print stock - quantite
+```
+
+Lancez `titus run boutique.titus`. Vous obtenez `1300` et `8`. Remplacez 2 par 3 pour obtenir `1950` et `7`. Ce premier programme calcule un prix et un stock. Pour enregistrer une vente et gérer les répétitions, poursuivez avec les exemples fournis.
+
+```sh
+titus run examples/quickstart/03_simple_shop.titus
+titus run examples/quickstart/04_orders_with_signature.titus
+```
+
+Le [catalogue](../examples/quickstart/03_simple_shop.titus) affiche le nom du carnet et son prix. Avec la [commande signée](../examples/quickstart/04_orders_with_signature.titus) sur Linux, trois envois produisent une seule vente de 13 €, avec huit carnets restants. Dans une copie, essayez une quantité de 11. La commande est refusée et le stock reste à 10.
 
 | Autre commande Linux | Ce que vous pouvez vérifier |
 | --- | --- |

@@ -13,7 +13,7 @@ Keep your old compiler and data. Unpack 0.10 into a fresh directory, keeping eac
 | Compile | `titus build file.titus -o app` | Direct by default in the supplied packages. The direct image reserves 2 MiB for code and literals. |
 | Cross-compile | `titus build file.titus --target linux-arm64 -o app-arm` | Linux x86-64 includes all five kits. Other packages include their own. Desktop capabilities are reduced. |
 | Generate C | `titus emit file.titus -o app.c` | Linux also offers `--target c11` with a C toolchain and development libraries. |
-| Convert | `titus convert file.titus --to python --project output` | TITUS, Python and Rust share a restricted subset. External libraries and arbitrary projects require manual porting. |
+| Convert | `titus convert file.titus --to python --project output` | File conversion is built in. For Python or Rust `--project` in a native download, copy `selfhost/templates` from the matching source archive to `platforms/<target>/lib/titus/ports`. TITUS, Python and Rust share a restricted subset. External libraries and arbitrary projects require manual porting. |
 | Parallel work | `titus parallel -j 2 first.titus second.titus` | POSIX, read-only inputs and separate in-memory databases. Linux also supports ordered cryptographic batches. |
 | Legacy tools | [Run 0.7 separately](https://github.com/ddemangel/TITUS/blob/v0.7.0/README.md) | Use the historical package for `verify`, `--against`, bytecode, WASI, Studio and unsupported dynamic programs. |
 

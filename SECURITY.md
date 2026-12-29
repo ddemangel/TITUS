@@ -1,4 +1,4 @@
-# TITUS 0.10.0 security model
+# TITUS 0.10.1 security model
 
 This native release is experimental and has no independent security audit. Use trusted code, test data and disposable keys. Run untrusted workloads outside your normal account and protect the process with operating system controls.
 

@@ -9,7 +9,7 @@ body:
     id: version
     attributes:
       label: TITUS version, operating system and engine
-      placeholder: TITUS 0.10.0, Debian 13, linux-arm64, direct
+      placeholder: TITUS 0.10.1, Debian 13, linux-arm64, direct
     validations:
       required: true
   - type: textarea
