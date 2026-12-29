@@ -37,8 +37,13 @@ try {
       if (file && !file.includes('://')) assert.ok(fs.existsSync(path.resolve(path.dirname(f),file)), f + ' -> ' + file)
     }
   }
+  const tutorial = ['1300\n8\n','applied\nreplay\nreplay\n8\n','True\nFalse\n']
+  for (const heading of ['English', 'Français']) {
+    const section = read('README.md').split('## ' + heading + '\n')[1].split('\n---\n')[0]
+    assert.equal(section.split('```titus\n').length - 1, tutorial.length, heading)
+  }
   for (const [file, wants] of [
-    ['README.md', ['1300\n8\n','applied\nreplay\nreplay\n8\n', 'True\nFalse\n']],
+    ['README.md', [...tutorial, ...tutorial]],
     ['docs/GUIDE_FR.md', ['1300\n8\n','True\nFalse\n','650\n']]
   ]) {
     const blocks = read(file).split('```titus\n').slice(1)
