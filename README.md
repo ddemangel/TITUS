@@ -108,7 +108,7 @@ The first message is intact. The second was changed. Expect `True`, then `False`
 
 ## What is written in TITUS?
 
-**TITUS and C make up the native toolchain.** Start at the [parser](titus/core/parse.titus), then follow the [type checker](selfhost/src/check.titus), [interpreter](selfhost/src/vm.titus), [C emitter](selfhost/src/emit.titus) and [native code generator](selfhost/src/machine.titus). The [runtime](selfhost/runtime/) and [native services](titus/native/) are C. The C bootstrap in the source archive is generated from the compiler.
+**TITUS compiles itself.** The compiler is assembled from 15 TITUS source files. Start at the [parser](titus/core/parse.titus), then follow the [type checker](selfhost/src/check.titus), [interpreter](selfhost/src/vm.titus), [C emitter](selfhost/src/emit.titus) and [native code generator](selfhost/src/machine.titus). The [runtime](selfhost/runtime/) and [native services](titus/native/) are C. The C bootstrap in the source archive is generated from the compiler.
 
 The five native archives contain no Python or Rust source. The [converter](selfhost/src/convert.titus) is itself TITUS. Optional [project templates](selfhost/templates/) and conversion fixtures remain in the source tree. The historical [browser playground](playground/) uses a separate Python engine. [VS Code](editors/vscode/) and the [build and test scripts](selfhost/tests/) have their own tools.
 

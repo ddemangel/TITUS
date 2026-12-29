@@ -1,14 +1,14 @@
 {
   "measuredCompiler": "40ff47347c1ffbf8691e1ef6fbab89d91e173a8fa3259d5478f516fe8d0c98bc",
-  "currentCompiler": "f6f29d74d3a39411bd4688ab1cc96a3d790ba8cd3714ebf1b8024823fb5a8661",
+  "currentCompiler": "8fb11157b1f277f353a9b6f211cf87ac1f411b499167b02e496716e75c143c47",
   "programs": {
-    "batch.titus": "418dfe6b39c4d7807336a3484d3910cec97706eef84b70c34a03cf688a523081",
-    "batched.titus": "1c09f9ed8e4c2cfdc86d4a13b7fc5665e672da43237204fd51aaa00230f0e3af",
-    "find.titus": "57b34efa91f9424c4ea4b4fd7428b9c79eb0bd7eac59a684e2d1bc73d099d413",
-    "identity.titus": "477f3e710091caa28c3ba531c48857faca1207233bae893b472049cba8b66e7d",
-    "lookup.titus": "3e152a536ed2289707d0003a96d55ad2cf2f58a551b5ed409305669904a2b879",
-    "orders.titus": "a47b19b437a7582c13cbfe36f168b39275d62f14867da8b4b45f49d37f355ee5",
-    "read.titus": "bd9a88b7c4bb3c981fdae8a13f5436a539bf2f64b3c02cd299ec51da32974f71"
+    "batch.titus": "b899b1d4e2fe971b6b01ce2873d1d4ea6c58df83a0f9edb4231f5595eaca9693",
+    "batched.titus": "c6956c0a7e3b38ab1ea79027d9ce05a561382b2955606a41b7607f9724a7a6ba",
+    "find.titus": "1b5b9e9064301f7ac2bb6e4dff382f332380cfa1b8b9f59ddf7e03afd75b59b9",
+    "identity.titus": "63dc4dc8480d75b5fd82628fe998d13a253a956d88f94b8df2be27fed2804320",
+    "lookup.titus": "648a56f05d5ea4a1b33af030166805e50079c16d84d4df3a0378c8652c301131",
+    "orders.titus": "83978761be8e48cc9383b9af901ebe682475b58daaa791e2800f038ed1d96f19",
+    "read.titus": "946f3d2870fa905c62bed5ed632d2363b6de3a9fc32a21fa8e46c5726222ef10"
   },
   "release0100": {
     "currentCompiler": "1f489d1b46cc6133b90bcc5e8e7c78f9c8eee3cda1d40529b58bb0ad4c3826c3",
