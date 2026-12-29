@@ -1,4 +1,4 @@
-# TITUS 0.10.0-dev
+# TITUS 0.10.0
 
 **TITUS IS THE ULTIMATE SIMPLICITY**
 *Write less. Build safer.*
@@ -7,7 +7,7 @@ Une boutique reçoit trois fois la même commande. Comment enregistrer une seule
 
 ## Essayer la boutique sur Linux x86-64
 
-Ouvrez un terminal dans le dossier décompressé sur un système avec glibc 2.38 ou supérieure.
+[Téléchargez TITUS 0.10.0](https://github.com/ddemangel/TITUS/releases/tag/v0.10.0). Ouvrez un terminal dans le dossier décompressé sur un système avec glibc 2.38 ou supérieure.
 
 ```sh
 export PATH="$PWD/platforms/linux-x86_64/bin:$PATH"
@@ -15,7 +15,7 @@ titus --version
 titus demo shop
 ```
 
-Le résultat contient `applied` puis deux fois `replay`. Le client voit ensuite un refus 403 pour le message modifié et un conflit 409. Le stock final est de **8 carnets**. Les clés de démonstration sont jetables. Le [client](../titus/apps/shop/client.titus), le [serveur](../titus/apps/shop/server.titus) et le [schéma](../titus/apps/shop/setup.titus) sont modifiables.
+La commande de version doit afficher `TITUS 0.10.0`. Le résultat de la démo contient `applied` puis deux fois `replay`. Le client voit ensuite un refus 403 pour le message modifié et un conflit 409. Le stock final est de **8 carnets**. Les clés de démonstration sont jetables. Le [client](../titus/apps/shop/client.titus), le [serveur](../titus/apps/shop/server.titus) et le [schéma](../titus/apps/shop/setup.titus) sont modifiables.
 
 | Autre commande Linux | Ce que vous pouvez vérifier |
 | --- | --- |
@@ -92,7 +92,7 @@ Les préversions Mac et Windows limitent SQLite à la mémoire et ne fournissent
 
 ## Qu’est-ce qui est autonome ?
 
-Le contrôle de types, l’analyse, le compilateur, les générateurs x86-64 et ARM64, l’interpréteur, le convertisseur du sous-ensemble commun et les commandes sont écrits en TITUS. Le [source assemblé](../platforms/compiler.titus) permet une nouvelle compilation sur Linux avec une image du runtime existante. Les outils distribués n’ont besoin ni de Python ni de Rust. Hors de la [référence 0.7](../compat/0.7/), les sources Python et Rust présentes sont des exemples de conversion et des modèles destinés à des projets exportés. Seule leur exécution séparée requiert leurs outils.
+Le contrôle de types, l’analyse, le compilateur, les générateurs x86-64 et ARM64, l’interpréteur, le convertisseur du sous-ensemble commun et les commandes sont écrits en TITUS. Le [source assemblé](../platforms/compiler.titus) permet une nouvelle compilation sur Linux avec une image du runtime existante. Les outils distribués n’ont besoin ni de Python ni de Rust. Les modèles Python et Rust servent aux projets exportés. Le Studio web utilise encore le moteur historique. Les tests de la [référence 0.7](https://github.com/ddemangel/TITUS/tree/v0.7.0) récupèrent ses sources séparément.
 
 Le runtime est en C. Il gère la mémoire, les entrées-sorties, les services système, les liaisons SQLite, OpenSSL et la compression. Le reconstruire depuis les sources nécessite une chaîne C et les bibliothèques de développement. [Architecture et reconstruction](../selfhost/README.md).
 
@@ -102,4 +102,6 @@ Le runtime est en C. Il gère la mémoire, les entrées-sorties, les services sy
 
 ## Mesures et migration
 
-Sur Debian 13 x86-64, la médiane de 10 000 commandes par lots passe de 16,748 s avec un travailleur à 5,739 s avec quatre. Un second essai donne 17,122 s et 5,570 s. Les 50 000 lectures de prix par clé prennent 14,492 ms au lieu de 17,909 ms sur la version de développement 0.9. Les 256 cycles cryptographiques isolés coûtent en revanche 8,2 % de plus. Consultez le [protocole en français](PERFORMANCE_FR.md) et les [limites de migration](../MANUAL.md). Les [essais par système](VALIDATION.md) couvrent aussi les deux Mac et Windows x64. Le [guide 0.7](../compat/0.7/docs/GUIDE_FR.md) conserve les commandes historiques.
+Le [relevé 0.10.0](../benchmarks/release.tsv) sur Debian 13 x86-64 donne **16,908 s avec un travailleur et 5,456 s avec quatre** pour 10 000 commandes par lots.
+
+Sur la préversion, la médiane de 10 000 commandes par lots passe de 16,748 s avec un travailleur à 5,739 s avec quatre. Un second essai donne 17,122 s et 5,570 s. Les 50 000 lectures de prix par clé prennent 14,492 ms au lieu de 17,909 ms sur la version de développement 0.9. Les 256 cycles cryptographiques isolés coûtent en revanche 8,2 % de plus. Consultez le [protocole en français](PERFORMANCE_FR.md) et les [limites de migration](../MANUAL.md). Les [essais par système](VALIDATION.md) couvrent aussi les deux Mac et Windows x64. Le [guide 0.7](https://github.com/ddemangel/TITUS/blob/v0.7.0/docs/GUIDE_FR.md) conserve les commandes historiques.

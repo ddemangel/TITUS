@@ -1,4 +1,6 @@
-# Performances de TITUS 0.10.0-dev
+# Performances de TITUS 0.10.0
+
+Le [relevé de la version publiée](../benchmarks/release.tsv) sur Debian 13 x86-64 mesure 16,908 s avec un travailleur et 5,456 s avec quatre sur 10 000 commandes par lots. Le débit est multiplié par 3,10 sur ce scénario, avec trois essais par variante. La médiane de 50 000 lectures de prix atteint 12,656 ms sur 21 essais. Les mesures suivantes concernent les versions de développement.
 
 Pour une boutique, la décision importante est de savoir si chaque vente exige une réponse immédiate. Si oui, utilisez le [traitement séquentiel](../benchmarks/batch.titus). Pour une file déjà remplie, comparez le même travail [par lots](../benchmarks/batched.titus). Chaque article est vérifié, chiffré, inséré, relu et déchiffré. La connexion SQLite reste sur le fil principal.
 
@@ -23,4 +25,4 @@ La première série compare aussi la version de développement 0.9 à la 0.10. L
 bash benchmarks/run.sh full
 ```
 
-Le script compare chaque sortie à son résultat attendu. Le mode court sans argument évite C11 et les ventes longues. Consultez le [protocole et les programmes](../benchmarks/), les [échantillons](../benchmarks/samples.json) et le [second relevé](../benchmarks/recheck.tsv). La [campagne 0.7](../compat/0.7/docs/PERFORMANCE_FR.md) utilisait d’autres programmes.
+Le script compare chaque sortie à son résultat attendu. Le mode court sans argument évite C11 et les ventes longues. Consultez le [protocole et les programmes](../benchmarks/), les [échantillons](../benchmarks/samples.json) et le [second relevé](../benchmarks/recheck.tsv). La [campagne 0.7](https://github.com/ddemangel/TITUS/blob/v0.7.0/docs/PERFORMANCE_FR.md) utilisait d’autres programmes.

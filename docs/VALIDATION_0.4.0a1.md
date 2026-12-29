@@ -64,4 +64,4 @@ python -m twine check --strict dist/*
 python tools/check_package.py --native
 ```
 
-Le suivi [des justificatifs](../compat/0.7/contracts/review.json) est incomplet. Cette préversion ne dispose ni d’un audit indépendant ni d’une qualification de production.
+Le suivi [des justificatifs](https://github.com/ddemangel/TITUS/blob/v0.7.0/contracts/review.json) est incomplet. Cette préversion ne dispose ni d’un audit indépendant ni d’une qualification de production.

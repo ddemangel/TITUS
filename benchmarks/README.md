@@ -1,6 +1,10 @@
-# How fast is TITUS 0.10.0-dev?
+# How fast is TITUS 0.10.0?
 
 For independent orders, the biggest gain here came from processing 1,000 messages at a time with four workers. A single order still has to wait for its own signature, verification, encryption and database work.
+
+## Release measurements
+
+The [0.10.0 run](release.tsv) used the compiler identified by `currentCompiler` in [builds.json](builds.json) on Debian 13 x86-64. The full script checked the output of each trial. The median for 10,000 orders with the same batch program fell from 16.908 s with one worker to 5.456 s with four. The sequential program took 16.657 s. Earlier preview results are preserved below.
 
 ## Run it yourself
 
@@ -18,7 +22,7 @@ Every timed run starts a fresh process. The script compares its output to the ex
 
 Times are medians. Each row has the stated number of measured trials per variant. [Original TITUS samples](samples.json) · [Second run with the public script](recheck.tsv)
 
-| Workload | Trials | 0.9-dev | 0.10-dev | 0.10 recheck |
+| Workload | Trials | 0.9-dev | 0.10.0 | 0.10 recheck |
 | --- | ---: | ---: | ---: | ---: |
 | [Build an order](orders.titus) directly | 9 | 14.455 ms | 11.217 ms | 33.226 ms |
 | Build the same source via C11 | 9 | — | 122.676 ms | 107.634 ms |
@@ -43,4 +47,4 @@ The ratio of one-worker to four-worker median time was **2.92** in the original 
 
 ## Compiler revision
 
-The two timing runs used the [original preview compiler](https://github.com/ddemangel/TITUS/commit/5c068f7647be7e4abc9a8a7aca22441f812b5649). A subsequent correction added unary negation for decimals. All seven direct Linux benchmark programs compiled to byte-identical executables before and after the change. The [build fingerprints](builds.json) distinguish the compiler revisions. CI regenerates and checks the seven outputs. The recorded compilation times and interpreter measurements belong to the initial compiler.
+The two earlier timing runs used the [original preview compiler](https://github.com/ddemangel/TITUS/commit/5c068f7647be7e4abc9a8a7aca22441f812b5649). A subsequent correction added unary negation for decimals. All seven direct Linux benchmark programs compiled to byte-identical executables before and after the change. The [build fingerprints](builds.json) distinguish the compiler revisions. CI regenerates and checks the seven outputs. The compilation and interpreter measurements in the original sample file belong to the initial compiler. The release measures compilation again.

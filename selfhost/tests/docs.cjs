@@ -66,6 +66,24 @@ try {
     return a[Math.floor(a.length / 2)]
   }
   const readme = read('README.md')
+  const tag = 'v' + spec.version
+  const release = read('docs/RELEASE_' + spec.version + '.md')
+  assert.ok(release.startsWith('# TITUS ' + spec.version + ' ·'))
+  assert.ok(readme.includes('(docs/RELEASE_' + spec.version + '.md)'))
+  assert.ok(readme.includes('TITUS/releases/latest)'))
+  assert.ok(read('selfhost/tests/package.sh').includes('version=' + spec.version + '\n'))
+  assert.ok(read('.github/workflows/main.yml').includes('tag=' + tag + '\n'))
+  for (const host of ['linux-arm64','linux-x86_64','macos-arm64','macos-x86_64','windows-x86_64']) {
+    assert.deepEqual(json('platforms/' + host + '/lib/titus/spec.json'), spec)
+  }
+  const timings = read('benchmarks/release.tsv').trim().split('\n').slice(1).map(row => row.split('\t'))
+  for (const [task, variant, n, scale] of [['batch','workers=1',3,1000],['batch','workers=4',3,1000],['find','direct',21,1]]) {
+    const rows = timings.filter(r => r[0] === task && r[1] === variant)
+    assert.equal(rows.length, 1)
+    const [count, low, time, high] = rows[0].slice(2).map(Number)
+    assert.ok(count === n && low > 0 && low <= time && time <= high)
+    assert.ok(readme.includes((time / scale).toFixed(3)), task + '/' + variant)
+  }
   for (const [task,ref,variant,scale] of [
     ['batch','batch1','batch4',1000],['build','c11_10','direct10',1],
     ['find','direct09','direct10',1],['identity','direct09','direct10',1]

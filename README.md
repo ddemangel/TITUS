@@ -4,7 +4,7 @@
 
 **TITUS IS THE ULTIMATE SIMPLICITY** · *Write less. Build safer.*
 
-[**0.10.0-dev · Native preview**](docs/RELEASE_0.10.0-dev.md) · [Downloads](https://github.com/ddemangel/TITUS/releases) · [Guide en français](docs/GUIDE_FR.md) · [Benchmarks](benchmarks/) · [Platform tests](docs/VALIDATION.md) · [Migrating from 0.7](MANUAL.md) · [CI](https://github.com/ddemangel/TITUS/actions/workflows/main.yml)
+[**TITUS 0.10.0 · Native release**](docs/RELEASE_0.10.0.md) · [Download for Linux, macOS or Windows](https://github.com/ddemangel/TITUS/releases/latest) · [Guide en français](docs/GUIDE_FR.md) · [Benchmarks](benchmarks/) · [Platform tests](docs/VALIDATION.md) · [Migrating from 0.7](MANUAL.md) · [CI](https://github.com/ddemangel/TITUS/actions/workflows/main.yml)
 
 **A customer clicks “Buy” three times. How many orders do you ship?** TITUS combines parameterized SQLite, explicit permissions and signed messages in one language. The shop records a single sale, returns the same receipt on retries and rejects changes to a signed order.
 
@@ -18,7 +18,7 @@ titus --version
 titus demo shop
 ```
 
-Look for **applied → replay → replay**. The client then receives HTTP 403 for a modified message and 409 for conflicting use of the same order ID. **8 notebooks remain** out of 10. The [client](titus/apps/shop/client.titus), [server](titus/apps/shop/server.titus) and SQLite database run locally with disposable data and keys.
+Check that the first command prints `TITUS 0.10.0`. Look for **applied → replay → replay**. The client then receives HTTP 403 for a modified message and 409 for conflicting use of the same order ID. **8 notebooks remain** out of 10. The [client](titus/apps/shop/client.titus), [server](titus/apps/shop/server.titus) and SQLite database run locally with disposable data and keys.
 
 [Other platforms](platforms/NOTICE.md) · [Five copyable recipes](examples/README.md) · [Offline 0.7 shop](https://github.com/ddemangel/TITUS/releases/download/v0.7.0/TITUS-Boutique.html)
 
@@ -30,6 +30,10 @@ Look for **applied → replay → replay**. The client then receives HTTP 403 fo
 - **Run seven Linux demos.** Start with `titus demo orders`, `shop`, `database`, `batch`, `stock`, `api` or `stream`. The latter two demonstrate a local JSON service and a stream with a duplicate event.
 
 ## Performance on Linux x86-64
+
+**0.10.0 release run on Debian 13.** Processing 10,000 signed and encrypted orders took **5.456 s with four workers** and **16.908 s with one**. That is **3.10× the throughput** on this workload (three trials per setting). The median for 50,000 price lookups was **12.656 ms** over 21 trials. [See the release measurements](benchmarks/release.tsv) or run `bash benchmarks/run.sh full` to test your machine. These figures compare TITUS configurations.
+
+### Earlier measurements for comparison
 
 | Task | Reference | Native 0.10 | What changed |
 | --- | ---: | ---: | --- |
@@ -108,6 +112,6 @@ The [five target jobs](docs/VALIDATION.md) ran the supplied compiler and a gener
 
 **Experimental.** Desktop previews support in-memory SQLite and omit the Linux cryptographic operations. HTTP is limited to loopback. Exception handling and dynamic operations cover part of 0.7. The [46 checked programs](VERIFICATION-0.10.md) do not guarantee compatibility with every application. Permissions do not provide OS isolation. Use trusted code and disposable data. No independent security audit has been performed.
 
-The [0.7 reference](compat/0.7/) retains the Python toolchain, browser Studio, bytecode, WASI and their tests. The [last non-preview release](https://github.com/ddemangel/TITUS/releases/tag/v0.7.0) remains available.
+The [0.7 reference](https://github.com/ddemangel/TITUS/tree/v0.7.0) retains the Python toolchain, browser Studio, bytecode, WASI and their tests. The [archived release](https://github.com/ddemangel/TITUS/releases/tag/v0.7.0) remains available.
 
 [Manual](MANUAL.md) · [Change log](CHANGELOG.md) · [Validation](VERIFICATION-0.10.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

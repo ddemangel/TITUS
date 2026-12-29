@@ -1,6 +1,6 @@
 CC ?= cc
 CFLAGS ?= -O2
-PREFIX ?= $(HOME)/.local/opt/titus-0.10-dev
+PREFIX ?= $(HOME)/.local/opt/titus-0.10.0
 BUILD := build
 KIT := build/lib/titus
 CLI := build/bin/titus

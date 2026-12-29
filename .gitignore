@@ -26,5 +26,3 @@ examples/*
 !examples/README.md
 
 /titus/port/target/
-/compat/0.7/provider/target/
-/compat/0.7/titus/port/target/

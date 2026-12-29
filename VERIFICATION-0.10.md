@@ -1,6 +1,6 @@
-# Vérification de TITUS 0.10.0-dev
+# Vérification de TITUS 0.10.0
 
-Campagne initiale du 28 décembre 2026. La référence est le [dépôt TITUS à la révision 37bdf31](https://github.com/ddemangel/TITUS/tree/37bdf3143d5d3206192b0e7581ffc77064896565). La chaîne autonome part de la 0.9.0-dev. Les exemples historiques et leurs sorties de référence ont été conservés.
+Campagne initiale du 28 décembre 2026, reprise le 29 décembre pour la 0.10.0 avec reconstruction isolée, vérification des 46 programmes sur les quatre parcours et tests des sept démonstrations. La référence est le [dépôt TITUS à la révision 37bdf31](https://github.com/ddemangel/TITUS/tree/37bdf3143d5d3206192b0e7581ffc77064896565). La chaîne autonome part de la 0.9.0-dev. Les exemples historiques et leurs sorties de référence ont été conservés.
 
 ## Résultats
 
@@ -49,6 +49,6 @@ Pour ARM64, définir `QEMU` et `SYSROOT` avant les tests. Le manifeste contrôle
 
 ## Contrôles pendant l’intégration
 
-Le test Linux ARM64 a aussi été exécuté sur une machine ARM64 avec reconstruction identique du compilateur et les 46 parcours interprétés et compilés. Mac Intel, Mac Apple Silicon et Windows x64 ont exécuté la réservation de stock avec la démo, l’interpréteur puis l’exécutable produit. Les [journaux par système](docs/VALIDATION.md) précisent le périmètre. La chaîne historique isolée dans [compat/0.7](compat/0.7/) a également passé ses 211 tests avec ses fichiers d’origine.
+Le test Linux ARM64 a aussi été exécuté sur une machine ARM64 avec reconstruction identique du compilateur et les 46 parcours interprétés et compilés. Mac Intel, Mac Apple Silicon et Windows x64 ont exécuté la réservation de stock avec la démo, l’interpréteur puis l’exécutable produit. Les [journaux par système](docs/VALIDATION.md) précisent le périmètre. La chaîne historique isolée sur [le tag v0.7.0](https://github.com/ddemangel/TITUS/tree/v0.7.0) a également passé ses 211 tests avec ses fichiers d’origine.
 
 Après correction de la négation décimale, les cinq outils ont été reconstruits. Les [14 résultats de référence](selfhost/tests/expected/negative-decimal.txt) couvrent entre autres le littéral `-1.5`, les variables, le résultat d’une division et les champs décimaux. Le test s’exécute dans l’interpréteur, en direct, via C11 et sur ARM64. Les [sept exécutables de mesure](benchmarks/builds.json) produits en direct sur Linux x86-64 restent identiques octet pour octet.

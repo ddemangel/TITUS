@@ -4,11 +4,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
-  - package-ecosystem: pip
-    directory: /compat/0.7
-    schedule:
-      interval: weekly
+    groups:
+      workflow-actions:
+        patterns: ["*"]
   - package-ecosystem: npm
-    directory: /compat/0.7/playground
+    directory: /playground
     schedule:
       interval: weekly
