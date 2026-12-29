@@ -138,6 +138,27 @@ jobs:
       - run: |
           node selfhost/tests/docs.cjs
           TEST_TITUS="$PWD/platforms/linux-x86_64/bin/titus" node editors/vscode/test.cjs
+      - name: Test the Rust template, five examples and a standalone TITUS export
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/rust-target
+        run: |
+          set -euo pipefail
+          for kit in platforms/*/lib/titus/ports; do
+            for file in Cargo.toml Cargo.lock lib.rs src/lib.rs; do
+              cmp "selfhost/templates/$file" "$kit/$file"
+            done
+          done
+          cargo test --locked --manifest-path selfhost/templates/Cargo.toml
+          cargo build --locked --manifest-path examples/quickstart/Cargo.toml --bins
+          for file in examples/quickstart/*.rs; do
+            stem=$(basename "$file" .rs)
+            (cd examples/quickstart && "$CARGO_TARGET_DIR/debug/${stem#*_}") \
+              | cmp - "selfhost/tests/expected/$stem.txt"
+          done
+          out="$RUNNER_TEMP/rust-export"
+          platforms/linux-x86_64/bin/titus convert examples/quickstart/04_orders_with_signature.titus --to rust --project "$out"
+          cargo run --locked --manifest-path "$out/Cargo.toml" \
+            | cmp - selfhost/tests/expected/04_orders_with_signature.txt
 
   # Historical regression jobs use the exact v0.7.0 sources. The native
   # release, tests and packaging above and below them use the PR checkout.

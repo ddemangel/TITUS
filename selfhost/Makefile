@@ -113,10 +113,11 @@ isolated: build/seed.c
 sanitize: verify
 	CC="$(CC)" sh tests/sanitize.sh
 
-# Sources used only as inert text for exported projects.
+# Package the export templates without local Cargo build products.
 ports:
-	mkdir -p $(KIT)/ports
-	cp templates/* $(KIT)/ports/
+	mkdir -p "$(KIT)/ports/src"
+	cp templates/*.py templates/lib.rs templates/Cargo.* templates/LICENSE "$(KIT)/ports/"
+	cp templates/src/lib.rs "$(KIT)/ports/src/"
 
 install: verify ports
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/lib/titus"

@@ -32,7 +32,6 @@ for target in macos-arm64 macos-x86_64 windows-x86_64; do
     cross build/seed.c "$out/tools/$target.o" "$@" -o "$dest/bin/titus$ext"
     cp ../titus/apps/stock/main.titus "$dest/lib/titus/demo.titus"
     sh tests/assets.sh "$dest/lib/titus"
-    mkdir -p "$dest/lib/titus/ports"
-    cp templates/* "$dest/lib/titus/ports/"
+    make -s ports KIT="$dest/lib/titus"
     echo "Built $target"
 done

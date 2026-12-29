@@ -26,4 +26,7 @@ examples/*
 !examples/README.md
 
 /titus/port/target/
+/examples/quickstart/target/
+/selfhost/templates/target/
+/platforms/*/lib/titus/ports/target/
 /selfhost/seed.c
