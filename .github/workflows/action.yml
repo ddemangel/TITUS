@@ -71,13 +71,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, windows-latest]
+        os: [macos-latest, macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - if: runner.os == 'macOS'
-        run: sh selfhost/tests/desktop.sh
+        env:
+          EXPECTED_ARCH: ${{ matrix.os == 'macos-15-intel' && 'x86_64' || 'arm64' }}
+        run: |
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          sh selfhost/tests/desktop.sh
       - if: runner.os == 'Windows'
         shell: pwsh
         run: .\selfhost\tests\desktop.ps1
