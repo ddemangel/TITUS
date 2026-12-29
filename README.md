@@ -22,6 +22,8 @@ Check that the first command prints `TITUS 0.10.0`. Look for **applied → repla
 
 [Other platforms](platforms/NOTICE.md) · [Five copyable recipes](examples/README.md) · [Offline 0.7 shop](https://github.com/ddemangel/TITUS/releases/download/v0.7.0/TITUS-Boutique.html)
 
+[Build from source](selfhost/README.md) with the C bootstrap in [TITUS-0.10.0-source.tar.gz](https://github.com/ddemangel/TITUS/releases/download/v0.10.0/TITUS-0.10.0-source.tar.gz). This archive needs no precompiled TITUS executable. A regular checkout uses the bundled compiler to regenerate the same C file.
+
 ## What changed in 0.10
 
 - **TITUS compiles itself.** The type checker, compiler, interpreter and converter are written in TITUS. Build directly for Linux x86-64 or ARM64 with the supplied runtime images. A C toolchain is needed to rebuild the runtime from source. [Rebuild and compare](selfhost/README.md).

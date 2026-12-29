@@ -1,6 +1,8 @@
 # Testing the TITUS 0.10.0 release
 
-The [release workflow](../.github/workflows/main.yml) requires both the full test suite and the separate CodeQL run on the same main commit. It also checks the tag, downloads all five archives and the checksum list and verifies GitHub’s Latest designation.
+The [release workflow](../.github/workflows/main.yml) requires both the full test suite and the separate CodeQL run on the same main commit. It also checks the tag, downloads the five native archives, the portable source archive and the checksum list and verifies GitHub’s Latest designation.
+
+The maintained C runtime is checked in the repository’s default CodeQL analysis. A separate CI job generates the C bootstrap from the TITUS sources, verifies its SHA-256, compiles it under the CodeQL CLI and checks the resulting SARIF report. The generated translation unit and the runtime are analyzed separately. The source archive includes the generated bootstrap. CI unpacks that archive and runs the isolated rebuild with no TITUS executable supplied.
 
 The [initial Linux and QEMU results](../VERIFICATION-0.10.md) were followed by tests on GitHub runners. These are the first successful platform jobs for [the integration commit](https://github.com/ddemangel/TITUS/commit/52c0190a13a67888dbbb1bddce5fa2a1bf1074b1). Check the [main workflow](https://github.com/ddemangel/TITUS/actions/workflows/main.yml) for the current commit.
 

@@ -5,5 +5,4 @@
 *.o binary
 *.exe binary
 platforms/*/bin/titus binary
-selfhost/seed.c linguist-generated=true
 platforms/** linguist-vendored=true

@@ -67,7 +67,7 @@ jobs:
           repo="repos/$GITHUB_REPOSITORY"
           tag=v0.10.0
           test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(ls -A dist | wc -l)" -eq 6
+          test "$(ls -A dist | wc -l)" -eq 7
           (cd dist && sha256sum -c SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api "$repo/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
@@ -77,15 +77,15 @@ jobs:
           fi
           test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           gh api "$repo/releases/tags/$tag" | jq -e '
-            (.prerelease | not) and (.draft | not) and (.assets | length == 6)
+            (.prerelease | not) and (.draft | not) and (.assets | length == 7)
             and all(.assets[]; .state == "uploaded" and .size > 0)'
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir verified
           diff -qr dist verified
           for attempt in {1..12}; do
             if gh api "$repo/releases/latest" | jq -e --arg tag "$tag" '
               .tag_name == $tag and (.prerelease | not) and (.draft | not)
-              and (.assets | length == 6)' >/dev/null; then
-              echo "Latest verified: $tag at $GITHUB_SHA, five identical downloads and checksums" | tee -a "$GITHUB_STEP_SUMMARY"
+              and (.assets | length == 7)' >/dev/null; then
+              echo "Latest verified: $tag at $GITHUB_SHA, five native archives, sources and checksums all identical" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 5

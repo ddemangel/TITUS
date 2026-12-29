@@ -3,7 +3,7 @@
 ## 0.10.0 · 29 décembre 2026
 
 - [Cinq archives natives](https://github.com/ddemangel/TITUS/releases/tag/v0.10.0) pour Linux, macOS et Windows. La commande `titus --version`, le profil JSON et l’extension VS Code indiquent 0.10.0.
-- Le générateur C conserve les seules étiquettes de saut utilisées. Les tests comparent les reconstructions du compilateur et les sorties des 46 programmes fournis.
+- Le générateur C conserve les seules étiquettes de saut utilisées. L’archive de sources contient l’amorce C contrôlée séparément par CodeQL pour reconstruire le compilateur sans binaire TITUS. Les tests comparent les reconstructions du compilateur et les sorties des 46 programmes fournis.
 - La publication attend les contrôles du dépôt et l’analyse CodeQL du même commit, puis vérifie les téléchargements et le statut « Latest ». Les mises à jour des actions GitHub partagent désormais une demande de fusion.
 - Les tests historiques utilisent la révision exacte de la [0.7.0](https://github.com/ddemangel/TITUS/tree/v0.7.0). La branche principale distribue le compilateur natif. Consultez le [guide de migration](MANUAL.md) pour les différences de langage et les limites des profils de bureau.
 

@@ -20,6 +20,7 @@ SQLITE := -lsqlite3
 endif
 LIBS := $(SQLITE) -lcrypto -lz
 TARGET := $(HOST_SYSTEM)-$(HOST_CPU)
+BOOTSTRAP ?= ../platforms/$(TARGET)/bin/titus
 HOST_KIT := $(KIT)/$(TARGET).kit
 RUNTIME_HEADERS := $(wildcard runtime/*.h runtime/*.inc runtime/*.def)
 # Override only for a distribution linked to a different set of libraries.
@@ -44,8 +45,20 @@ build/compiler.titus: $(SOURCES) Makefile
 	mkdir -p build
 	cat $(SOURCES) > $@
 
+# The portable source archive carries seed.c for a cold C-only bootstrap.
+# A checkout regenerates it from TITUS using a trusted compiler instead.
+build/seed.c: build/compiler.titus seed.sha256 $(wildcard seed.c)
+	mkdir -p build
+	rm -f $@.new
+	if test -f seed.c; then cp seed.c $@.new; else "$(BOOTSTRAP)" self $< -o $@.new; fi
+	mv $@.new $@
+	$(CHECK_SEED)
+
+CHECK_SEED = cd build && if command -v sha256sum >/dev/null; then sha256sum -c ../seed.sha256; else shasum -a 256 -c ../seed.sha256; fi
+
 # Input via stdin prevents the intermediate filename from affecting the binary.
-build/stage0: seed.c $(KIT)/rt.o
+build/stage0: build/seed.c $(KIT)/rt.o
+	$(CHECK_SEED)
 	$(CC_STAGE) -o $@ < $<
 build/stage1.c: build/stage0 build/compiler.titus
 	rm -f $@.new
@@ -84,7 +97,7 @@ bootstrap: build/stage2 $(KIT)/demo.titus $(HOST_KIT)
 
 verify: bootstrap
 	sh tests/assets.sh $(KIT)
-	cmp seed.c build/stage1.c
+	cmp build/seed.c build/stage1.c
 	cmp build/stage1.c build/stage2.c
 	cmp build/stage1 build/stage2
 	cmp build/bin/direct1 build/bin/direct2
@@ -94,7 +107,7 @@ test: verify
 	sh tests/check.sh
 	sh tests/native.sh
 
-isolated:
+isolated: build/seed.c
 	sh tests/isolated.sh
 
 sanitize: verify

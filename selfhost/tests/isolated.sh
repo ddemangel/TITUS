@@ -7,13 +7,14 @@ tools="$d/tools"
 base="$d/test"
 mkdir -p "$tools" "$base/selfhost" "$base/titus/core" "$base/titus/native" "$base/examples"
 for name in cc as ld make uname sh mkdir cat cp rm mv cmp ln dirname basename chmod install \
-    mktemp grep sed tr openssl printf diff cut head tail wc env sort; do
+    mktemp grep sed tr sha256sum openssl printf diff cut head tail wc env sort; do
     binary=$(command -v "$name")
     case "$binary" in
         /*) ln -s "$binary" "$tools/$name" ;;
     esac
 done
-cp -R src runtime tests Makefile seed.c templates spec.json "$base/selfhost/"
+cp -R src runtime tests Makefile seed.sha256 templates spec.json "$base/selfhost/"
+cp build/seed.c "$base/selfhost/seed.c"
 cp ../titus/core/parse.titus "$base/titus/core/"
 for name in runtime sql once range pack transport crypto keys; do
     cp "../titus/native/$name.c" "$base/titus/native/"

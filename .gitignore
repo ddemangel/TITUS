@@ -26,3 +26,4 @@ examples/*
 !examples/README.md
 
 /titus/port/target/
+/selfhost/seed.c

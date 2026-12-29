@@ -1,3 +1,5 @@
+seed.c: OK
+seed.c: OK
 TITUS 0.10.0
 26 reference programs passed (run), edited document rejected
 26 reference programs passed (build), edited document rejected
