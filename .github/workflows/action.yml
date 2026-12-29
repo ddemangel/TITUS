@@ -109,16 +109,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, windows-latest]
+        # Apple Silicon runs in the macOS conversion job below.
+        os: [macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - if: runner.os == 'macOS'
-        env:
-          EXPECTED_ARCH: ${{ matrix.os == 'macos-15-intel' && 'x86_64' || 'arm64' }}
         run: |
-          test "$(uname -m)" = "$EXPECTED_ARCH"
+          test "$(uname -m)" = x86_64
           sh selfhost/tests/desktop.sh
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -207,6 +206,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   conversion:
+    name: ${{ matrix.os == 'macos-latest' && 'Apple Silicon (conversion, stock demo and native build)' || format('conversion ({0})', matrix.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -234,6 +234,20 @@ jobs:
           --engines bytecode python rust roundtrip
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/build/portable
+      # Use the same Apple Silicon runner, with a separate checkout for the current revision.
+      - name: Check out the current TITUS revision
+        if: runner.os == 'macOS'
+        uses: actions/checkout@v6
+        with:
+          path: native-current
+          persist-credentials: false
+      - name: Stock demo and native build on Apple Silicon
+        if: runner.os == 'macOS'
+        working-directory: native-current
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sh selfhost/tests/desktop.sh
 
   package:
     runs-on: ubuntu-24.04

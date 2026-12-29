@@ -4,6 +4,8 @@
 
 **TITUS IS THE ULTIMATE SIMPLICITY** · *Write less. Build safer.*
 
+**Language · [TITUS (`.titus`)](#what-is-written-in-titus)** · [Compiler source](selfhost/src/) · [Applications](titus/apps/) · [VS Code](editors/vscode/)
+
 [**TITUS 0.10.0 · Native release**](docs/RELEASE_0.10.0.md) · [Download for Linux, macOS or Windows](https://github.com/ddemangel/TITUS/releases/latest) · [Guide en français](docs/GUIDE_FR.md) · [Benchmarks](benchmarks/) · [Platform tests](docs/VALIDATION.md) · [Migrating from 0.7](MANUAL.md) · [CI](https://github.com/ddemangel/TITUS/actions/workflows/main.yml)
 
 **A customer clicks “Buy” three times. How many orders do you ship?** TITUS combines parameterized SQLite, explicit permissions and signed messages in one language. The shop records a single sale, returns the same receipt on retries and rejects changes to a signed order.
@@ -30,6 +32,18 @@ Check that the first command prints `TITUS 0.10.0`. Look for **applied → repla
 - **Process independent messages in batches.** Sign, verify, encrypt and decrypt ordered lists on Linux. Keep SQLite writes on the owning thread. [Working batch](benchmarks/batched.titus).
 - **Check a program before running it.** Editors and coding assistants can read the [language profile](selfhost/spec.json), send code on stdin and receive a diagnostic with a code, line and suggested fix. [VS Code extension](editors/vscode/README.md).
 - **Run seven Linux demos.** Start with `titus demo orders`, `shop`, `database`, `batch`, `stock`, `api` or `stream`. The latter two demonstrate a local JSON service and a stream with a duplicate event.
+
+## What is written in TITUS?
+
+| Language | Role in 0.10.0 |
+| --- | --- |
+| **TITUS** (`.titus`) | [Parser](titus/core/parse.titus), [type checker](selfhost/src/check.titus), [compiler](selfhost/src/), [interpreter](selfhost/src/vm.titus), [converter](selfhost/src/convert.titus), applications and tests |
+| C | [Native runtime](selfhost/runtime/), [database and cryptography bindings](titus/native/) |
+| Python and Rust | [Export templates](selfhost/templates/) and [conversion examples](examples/quickstart/) |
+| JavaScript, HTML and CSS | [Offline playground](playground/) and [editor integration](editors/vscode/) |
+| Shell, PowerShell and Make | [Platform tests](selfhost/tests/), packaging and [build rules](selfhost/Makefile) |
+
+Version 0.10.0 has **73 TITUS source files** outside the platform bundles. Run `git ls-files '*.titus' ':!platforms/**'` from the repository root to list them. GitHub’s Languages sidebar uses [Linguist](https://github.com/github-linguist/linguist), which does not yet recognize `.titus`.
 
 ## Performance on Linux x86-64
 
