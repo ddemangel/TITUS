@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev libzstd-dev ca-certificates curl xz-utils
+          apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev libzstd-dev ca-certificates curl xz-utils unzip
       - name: Build from the verified bootstrap and run the guard tests
         if: matrix.target != 'desktop'
         working-directory: selfhost
@@ -43,6 +43,23 @@ jobs:
           mkdir -p "$kit" "build/packed/$TARGET/bin"
           cp build/lib/titus/rt.o "$kit/"
           sqlite=$(cc -print-file-name=libsqlite3.a)
+          if [ "$TARGET" = linux-x86_64 ]; then
+            # Keep the original x86-64 SQLite version and feature set. Verify
+            # the official amalgamation and the C source before compiling.
+            curl --fail --retry 3 --location https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip -o build/sqlite.zip
+            test "$(openssl dgst -sha3-256 -r build/sqlite.zip | cut -d' ' -f1)" = d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
+            unzip -p build/sqlite.zip sqlite-amalgamation-3550000/sqlite3.c > build/sqlite3.c
+            test "$(openssl dgst -sha3-256 -r build/sqlite3.c | cut -d' ' -f1)" = 0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156
+            cc -O3 -fPIC -ffunction-sections -fdata-sections -DSQLITE_CORE \
+              -DSQLITE_DEFAULT_FOREIGN_KEYS=1 -DSQLITE_ENABLE_API_ARMOR \
+              -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_DBSTAT_VTAB \
+              -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_FTS3_PARENTHESIS \
+              -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_LOAD_EXTENSION -DSQLITE_ENABLE_RTREE \
+              -DSQLITE_ENABLE_STAT4 -DSQLITE_SOUNDEX -DSQLITE_THREADSAFE=1 -DSQLITE_USE_URI \
+              -DHAVE_USLEEP=1 -DHAVE_ISNAN -D_POSIX_THREAD_SAFE_FUNCTIONS \
+              -c build/sqlite3.c -o build/sqlite3.o
+            sqlite=build/sqlite3.o
+          fi
           test -f "$sqlite"
           cc -std=c11 -O2 -s -Iruntime runtime/image.c "$kit/rt.o" "$sqlite" \
             -Wl,-z,pack-relative-relocs -Wl,-Bstatic -lcrypto -lz -lzstd -Wl,-Bdynamic -ldl -lm -pthread -o build/full
