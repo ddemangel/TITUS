@@ -3593,7 +3593,7 @@ function demonstration(name)
   return zEndDemo()
 # CLI, target selection and project layout are part of the TITUS program.
 function helpText()
-  print "TITUS 0.10.0"
+  print "TITUS 0.10.1"
   print "  titus demo [orders|stock|batch|shop|api|stream|database]"
   print "  titus spec --json     titus check - --json"
   print "  titus [run|check] FILE.titus"
@@ -3603,6 +3603,7 @@ function helpText()
   print "  targets: linux-x86_64 linux-arm64 macos-x86_64 macos-arm64 windows-x86_64 c11"
   print "  titus emit FILE.titus [-o FILE.c]"
   print "  titus convert FILE --to titus|python|rust [-o FILE | --project DIR]"
+  print "  Python/Rust --project requires the optional ports directory from the source release."
   print "  titus self COMPILER.titus -o SEED.c   (trusted compiler source only)"
   return true
 
@@ -3703,7 +3704,7 @@ function command(args)
   if jsonMode
     zDiagnostic()
   if action == "--version" or action == "-V"
-    print "TITUS 0.10.0"
+    print "TITUS 0.10.1"
     return true
   if action == "--help" or action == "help" or action == "-h"
     return helpText()

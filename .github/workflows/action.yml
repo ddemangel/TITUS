@@ -2,7 +2,7 @@ name: TITUS CI
 on:
   push:
     # main.yml runs the full suite. Bot and release branches run it on the PR.
-    branches-ignore: [main, "dependabot/**", "release/0.10.0", "release/0.10.0-bootstrap"]
+    branches-ignore: [main, "dependabot/**", "release/0.10.0", "release/0.10.0-bootstrap", "release/0.10.1"]
     tags: ["**"]
   pull_request:
   workflow_dispatch:
@@ -321,7 +321,7 @@ jobs:
       - run: bash selfhost/tests/package.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: titus-native-0.10.0
+          name: titus-native-0.10.1
           path: dist/
           if-no-files-found: error
           retention-days: 7
@@ -335,12 +335,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: titus-native-0.10.0
+          name: titus-native-0.10.1
       - name: Test the exact source archive that will be published
         run: |
           sha256sum -c SHA256SUMS
-          tar -xzf TITUS-0.10.0-source.tar.gz
-          cd TITUS-0.10.0-source
+          tar -xzf TITUS-0.10.1-source.tar.gz
+          cd TITUS-0.10.1-source
           test ! -e platforms
           apt-get update -qq
           apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev

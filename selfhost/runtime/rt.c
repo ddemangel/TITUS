@@ -277,6 +277,8 @@ static Obj *file_data(Obj *path, size_t maximum) {
 #else
     int fd = open(path->bytes, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
 #endif
+    if (fd < 0 && strstr(path->bytes, "/lib/titus/ports/"))
+        fail("missing export support: copy selfhost/templates to lib/titus/ports next to bin");
     struct stat st;
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 ||
         (uint64_t)st.st_size > maximum)

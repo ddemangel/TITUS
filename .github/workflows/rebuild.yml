@@ -1,0 +1,81 @@
+name: Rebuild TITUS runtime images
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/0.10.1]
+    paths:
+      - '.github/workflows/rebuild.yml'
+      - 'selfhost/runtime/**'
+      - 'titus/native/**'
+      - 'selfhost/src/**'
+      - 'selfhost/desktop/**'
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x86_64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: desktop, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev libzstd-dev ca-certificates curl xz-utils
+      - name: Build from the verified bootstrap and run the guard tests
+        if: matrix.target != 'desktop'
+        working-directory: selfhost
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          make -s verify
+          kit="build/packed/$TARGET/lib/titus"
+          mkdir -p "$kit" "build/packed/$TARGET/bin"
+          cp build/lib/titus/rt.o "$kit/"
+          sqlite=$(cc -print-file-name=libsqlite3.a)
+          test -f "$sqlite"
+          cc -std=c11 -O2 -s -Iruntime runtime/image.c "$kit/rt.o" "$sqlite" \
+            -Wl,-z,pack-relative-relocs -Wl,-Bstatic -lcrypto -lz -lzstd -Wl,-Bdynamic -ldl -lm -pthread -o build/full
+          cc -std=c11 -O2 -s -Iruntime -DTITUS_SMALL runtime/image.c "$kit/rt.o" "$sqlite" \
+            -Wl,--gc-sections,-z,pack-relative-relocs -Wl,-Bstatic -lz -Wl,-Bdynamic -ldl -lm -pthread -o build/small
+          build/mkkit build/full "$kit/$TARGET.kit"
+          build/mkkit build/small "$kit/$TARGET-small.kit"
+          cp "$kit/$TARGET.kit" build/lib/titus/
+          bin="build/packed/$TARGET/bin/titus"
+          PATH=/no-tools build/bin/titus self build/compiler.titus --target "$TARGET" -o "$bin"
+          PATH=/no-tools "$bin" self build/compiler.titus --target "$TARGET" -o build/again
+          cmp "$bin" build/again
+          PATH=/no-tools "$bin" run tests/guard.titus > build/vm.txt
+          cmp build/vm.txt tests/expected/guard.txt
+          PATH=/no-tools "$bin" build tests/guard.titus -o build/guard
+          PATH=/no-tools build/guard > build/native.txt
+          cmp build/native.txt tests/expected/guard.txt
+          ldd "$bin"
+          tar -C build/packed -cf ../"$TARGET.tar" "$TARGET"
+      - name: Build both macOS targets and Windows from the same C sources
+        if: matrix.target == 'desktop'
+        working-directory: selfhost
+        run: |
+          set -eu
+          make -s build/seed.c
+          curl --retry 3 --fail --location https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz -o build/zig.tar.xz
+          echo '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  build/zig.tar.xz' | sha256sum -c -
+          tar -C build -xJf build/zig.tar.xz
+          ZIG="$PWD/build/zig-x86_64-linux-0.17.1/zig" sh desktop/build.sh
+          (cd build/desktop && tar -cf ../../../desktop.tar macos-*/bin macos-*/lib/titus/*.kit windows-*/bin windows-*/lib/titus/*.kit)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-${{ matrix.target }}
+          path: ${{ matrix.target }}.tar
+          if-no-files-found: error
+          retention-days: 7

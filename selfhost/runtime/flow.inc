@@ -1,11 +1,11 @@
 /* Only a leaf primitive is unwound. A branch in the typed IR selects catch. */
 static void guard_end(void){
-    handler=NULL;
+    guard_active=false;
     for(size_t i=0;i<used_slots;i++)if(tracked[i])tracked[i]->tracker=0;
     free(tracked);tracked=NULL;slot_capacity=used_slots=0;
 }
 static void discard_guard(void){
-    handler=NULL;
+    guard_active=false;
     for(size_t i=0;i<used_slots;i++){
         Obj *o=tracked[i];if(!o)continue;
         if(o->destroy)o->destroy(o->opaque);
@@ -13,7 +13,12 @@ static void discard_guard(void){
     }
     guard_end();
 }
-#define GUARDED(fallback) jmp_buf point; if(setjmp(point)){discard_guard();return fallback;} handler=&point
+/* Keep setjmp in the leaf's own frame. Never replace a live jump target. */
+#define GUARDED(fallback) do { \
+    if(guard_active)fail("nested runtime guard"); \
+    if(setjmp(guard_target)){discard_guard();return fallback;} \
+    guard_active=true; \
+} while(0)
 #define SAFE_O(call) GUARDED(rt_string(""));Obj *out=(call);guard_end();return out
 #define SAFE_I(call) GUARDED(0);N out=(call);guard_end();return out
 Obj *r_zSafeData(Obj *s){SAFE_O(r_zData(s));}
@@ -56,9 +61,9 @@ N r_zAssert(N ok,Obj *reason){if(!ok)capture_fault(reason->len?reason->bytes:"as
 N r_zDeny(Obj *reason){capture_fault(reason->bytes);return 0;}
 N r_zGuardWrite(N on){guard_write=(int)on;return 1;}
 N r_zTryBegin(N db,Obj *scope_name,Obj *key){
-    jmp_buf point;
-    if(setjmp(point)){discard_guard();once_abort();digest=NULL;return 0;}
-    handler=&point; N ok=rt_begin(db,scope_name,key);guard_end();return ok;
+    if(guard_active)fail("nested runtime guard");
+    if(setjmp(guard_target)){discard_guard();once_abort();digest=NULL;return 0;}
+    guard_active=true; N ok=rt_begin(db,scope_name,key);guard_end();return ok;
 }
 Obj *r_zSqlAtom(Obj *o){
     if(o->bytes[0]=='"')return r_zSafeText(o);

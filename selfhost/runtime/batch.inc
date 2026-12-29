@@ -18,8 +18,8 @@ typedef struct { Batch *job; Obj *key; size_t transferred; } Worker;
 static void *batch_worker(void *arg){
     Worker *w=arg;
     Batch *b=w->job;
-    jmp_buf point;
-    if(setjmp(point)){
+    /* Each worker starts with its own inactive thread-local guard. */
+    if(setjmp(guard_target)){
         discard_guard();atomic_store(&b->bad,1);free_spares();return NULL;
     }
     while(!atomic_load(&b->bad)){
@@ -29,12 +29,12 @@ static void *batch_worker(void *arg){
         for(N i=lo;i<hi;++i){
             Obj *input=b->xs->items[i].o;
             Item *result=&b->out->items[i];
-            handler=&point;
+            guard_active=true;
             if(b->op==BSIGN)result->o=pq_sign(input,w->key);
             if(b->op==BCHECK)result->i=pq_verify(input,b->proofs->items[i].o,w->key);
             if(b->op==BSEAL)result->o=pq_encrypt(input,w->key);
             if(b->op==BOPEN)result->o=pq_decrypt(input,w->key);
-            handler=NULL;
+            guard_active=false;
             if(b->op!=BCHECK){
                 result->o->tracker=0;
                 used_slots=0;
