@@ -4,7 +4,7 @@
 
 Les fichiers `../titus/core/parse.titus` et `src/*.titus` constituent le compilateur et les outils. L’ordre d’assemblage fait partie du [Makefile](Makefile). Les modules produisent des opérations typées, consommées par l’interpréteur, l’émetteur C11 et le générateur direct. Le convertisseur importe et exporte un sous-ensemble commun. L’import analyse le texte, sans exécuter un programme source étranger.
 
-Le C fourni se répartit entre le runtime [local](runtime/), les [services natifs](../titus/native/) et `seed.c`, amorce générée à partir du programme TITUS. Les images `.kit` contiennent le runtime déjà construit. La commande `self` accepte des opérations privilégiées et doit être réservée aux sources de confiance. La construction directe dépose le code et les constantes dans une zone limitée à 2 Mio. La version compacte Linux est choisie pour les programmes compatibles qui ne nécessitent pas la pile cryptographique complète.
+Le C maintenu dans le dépôt comprend le runtime [local](runtime/) et les [services natifs](../titus/native/). L’amorce C est un produit de compilation. Dans un clone, `make` génère `build/seed.c` depuis les sources TITUS avec le compilateur de la plateforme. Pour choisir un autre compilateur de confiance, passez `BOOTSTRAP=/chemin/vers/titus` à make. L’empreinte [seed.sha256](seed.sha256) doit correspondre avant la compilation. Les images `.kit` contiennent le runtime déjà construit. La commande `self` accepte des opérations privilégiées et doit être réservée aux sources de confiance. La construction directe dépose le code et les constantes dans une zone limitée à 2 Mio. La version compacte Linux est choisie pour les programmes compatibles qui ne nécessitent pas la pile cryptographique complète.
 
 ## Reconstruction avec les images fournies
 
@@ -15,6 +15,10 @@ T="$PWD/platforms/linux-x86_64/bin/titus"
 PATH=/no-tools "$T" self platforms/compiler.titus --target linux-x86_64 -o rebuilt
 cmp rebuilt "$T"
 ```
+
+## Reconstruction depuis les sources
+
+Pour partir du C sans lancer de programme TITUS précompilé, téléchargez [TITUS-0.10.0-source.tar.gz](https://github.com/ddemangel/TITUS/releases/download/v0.10.0/TITUS-0.10.0-source.tar.gz) et vérifiez sa somme dans [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.10.0/SHA256SUMS). Cette archive inclut `selfhost/seed.c` et les sources nécessaires aux commandes ci-dessous. Elle omet les binaires de plateforme. Les archives automatiques de GitHub correspondent au contenu du dépôt.
 
 Pour une reconstruction depuis le C et les sources TITUS, l’environnement testé est Debian 13 avec make, GCC, binutils, OpenSSL 3.5 avec les algorithmes requis, SQLite 3, zlib et leurs fichiers de développement. Les tests emploient des utilitaires POSIX et le client OpenSSL. Lancez ces commandes depuis la racine.
 

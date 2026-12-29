@@ -2,7 +2,7 @@ name: TITUS CI
 on:
   push:
     # main.yml runs the full suite. Bot and release branches run it on the PR.
-    branches-ignore: [main, "dependabot/**", "release/0.10.0"]
+    branches-ignore: [main, "dependabot/**", "release/0.10.0", "release/0.10.0-bootstrap"]
     tags: ["**"]
   pull_request:
   workflow_dispatch:
@@ -28,7 +28,8 @@ jobs:
       - name: Check delivered images, source, interpreter and two compilers
         run: |
           sha256sum --quiet -c SHA256SUMS
-          cc -std=c11 -Iselfhost/runtime -fsyntax-only -Werror=unused-label selfhost/seed.c
+          make -s -C selfhost build/seed.c
+          cc -std=c11 -Iselfhost/runtime -fsyntax-only -Werror=unused-label selfhost/build/seed.c
           make distribution
           make parity
           sh selfhost/tests/corpus.sh > /tmp/actual.tsv
@@ -43,6 +44,43 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1
       - name: Check benchmark outputs without timing thresholds
         run: bash benchmarks/run.sh smoke
+
+  bootstrap-scan:
+    name: CodeQL on generated compiler C
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Generate the checked seed and analyze its translation unit
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c SHA256SUMS
+          make -s -C selfhost build/seed.c
+          cli=$(printf '%s\n' "$RUNNER_TOOL_CACHE"/CodeQL/*/x64/codeql/codeql | sort -V | tail -1)
+          test -x "$cli"
+          "$cli" version
+          db="$RUNNER_TEMP/seed-db"
+          "$cli" database create "$db" --language=cpp \
+            --command="cc -std=c11 -Iselfhost/runtime -c selfhost/build/seed.c -o selfhost/build/seed.o"
+          unzip -Z1 "$db/src.zip" > "$RUNNER_TEMP/seed-sources"
+          grep -F 'selfhost/build/seed.c' "$RUNNER_TEMP/seed-sources"
+          "$cli" database analyze "$db" codeql/cpp-queries --threads=2 \
+            --format=sarif-latest --output="$RUNNER_TEMP/seed.sarif"
+          # The repository's default scan owns the code scanning dashboard.
+          # This second analysis gates the generated code directly in CI.
+          jq -e '(.runs | length) > 0 and all(.runs[];
+            (.tool.driver.name == "CodeQL") and (.results | length) == 0)' "$RUNNER_TEMP/seed.sarif"
+          echo "Generated compiler C passed the CodeQL C/C++ suite." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the generated-code analysis report
+        uses: actions/upload-artifact@v7
+        with:
+          name: titus-compiler-analysis
+          path: ${{ runner.temp }}/seed.sarif
+          if-no-files-found: error
+          retention-days: 7
 
   arm64:
     name: Linux ARM64 on hardware
@@ -71,16 +109,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, windows-latest]
+        # Apple Silicon runs in the macOS conversion job below.
+        os: [macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - if: runner.os == 'macOS'
-        env:
-          EXPECTED_ARCH: ${{ matrix.os == 'macos-15-intel' && 'x86_64' || 'arm64' }}
         run: |
-          test "$(uname -m)" = "$EXPECTED_ARCH"
+          test "$(uname -m)" = x86_64
           sh selfhost/tests/desktop.sh
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -101,6 +138,27 @@ jobs:
       - run: |
           node selfhost/tests/docs.cjs
           TEST_TITUS="$PWD/platforms/linux-x86_64/bin/titus" node editors/vscode/test.cjs
+      - name: Test the Rust template, five examples and a standalone TITUS export
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/rust-target
+        run: |
+          set -euo pipefail
+          for kit in platforms/*/lib/titus/ports; do
+            for file in Cargo.toml Cargo.lock lib.rs src/lib.rs; do
+              cmp "selfhost/templates/$file" "$kit/$file"
+            done
+          done
+          cargo test --locked --manifest-path selfhost/templates/Cargo.toml
+          cargo build --locked --manifest-path examples/quickstart/Cargo.toml --bins
+          for file in examples/quickstart/*.rs; do
+            stem=$(basename "$file" .rs)
+            (cd examples/quickstart && "$CARGO_TARGET_DIR/debug/${stem#*_}") \
+              | cmp - "selfhost/tests/expected/$stem.txt"
+          done
+          out="$RUNNER_TEMP/rust-export"
+          platforms/linux-x86_64/bin/titus convert examples/quickstart/04_orders_with_signature.titus --to rust --project "$out"
+          cargo run --locked --manifest-path "$out/Cargo.toml" \
+            | cmp - selfhost/tests/expected/04_orders_with_signature.txt
 
   # Historical regression jobs use the exact v0.7.0 sources. The native
   # release, tests and packaging above and below them use the PR checkout.
@@ -169,6 +227,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   conversion:
+    name: ${{ matrix.os == 'macos-latest' && 'Apple Silicon (conversion, stock demo and native build)' || format('conversion ({0})', matrix.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -196,6 +255,20 @@ jobs:
           --engines bytecode python rust roundtrip
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/build/portable
+      # Use the same Apple Silicon runner, with a separate checkout for the current revision.
+      - name: Check out the current TITUS revision
+        if: runner.os == 'macOS'
+        uses: actions/checkout@v6
+        with:
+          path: native-current
+          persist-credentials: false
+      - name: Stock demo and native build on Apple Silicon
+        if: runner.os == 'macOS'
+        working-directory: native-current
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sh selfhost/tests/desktop.sh
 
   package:
     runs-on: ubuntu-24.04
@@ -252,3 +325,23 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
+
+  source:
+    name: Rebuild the source release without a TITUS binary
+    needs: packages
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.10.0
+      - name: Test the exact source archive that will be published
+        run: |
+          sha256sum -c SHA256SUMS
+          tar -xzf TITUS-0.10.0-source.tar.gz
+          cd TITUS-0.10.0-source
+          test ! -e platforms
+          apt-get update -qq
+          apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev
+          make isolated

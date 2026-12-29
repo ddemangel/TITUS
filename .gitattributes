@@ -5,5 +5,15 @@
 *.o binary
 *.exe binary
 platforms/*/bin/titus binary
-selfhost/seed.c linguist-generated=true
 platforms/** linguist-vendored=true
+
+# These offline builds embed whole runtimes. Count the editable playground sources.
+/TITUS-Boutique.html linguist-generated=true
+/TITUS-Demo.html linguist-generated=true
+/titus/studio.html linguist-generated=true
+/TITUS-Guide-FR.html linguist-documentation=true
+
+# These fragments are included by the C runtime.
+selfhost/runtime/*.inc linguist-language=C
+selfhost/runtime/*.h linguist-language=C
+selfhost/runtime/services.def linguist-language=C

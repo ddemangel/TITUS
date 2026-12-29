@@ -27,8 +27,7 @@ cp "$kit/linux-arm64.kit" build/lib/titus/
 cp runtime/rt.h ../examples/quickstart/04_orders_with_signature.titus "$kit/"
 mv "$kit/04_orders_with_signature.titus" "$kit/demo.titus"
 sh tests/assets.sh "$kit"
-mkdir -p "$kit/ports"
-cp templates/* "$kit/ports/"
+make -s ports KIT="$kit"
 rm -f "$dest/bin/titus" "$out/tools/again"
 build/bin/titus self build/compiler.titus --target linux-arm64 -o "$dest/bin/titus"
 armrun(){

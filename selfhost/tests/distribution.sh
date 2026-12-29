@@ -11,8 +11,9 @@ for part in scan types library expr sql flow check emit vm convert import machin
     cat "selfhost/src/$part.titus" >>"$d/assembled"
 done
 cmp "$src" "$d/assembled"
-PATH=/no-tools "$cli" self "$src" -o "$d/again.c"
-cmp selfhost/seed.c "$d/again.c"
+PATH=/no-tools "$cli" self "$src" -o "$d/seed.c"
+cp selfhost/seed.sha256 "$d/"
+(cd "$d" && sha256sum --quiet -c seed.sha256)
 for arch in linux-x86_64 linux-arm64;do
     PATH=/no-tools "$cli" self "$src" --target "$arch" -o "$d/$arch"
     cmp "platforms/$arch/bin/titus" "$d/$arch"

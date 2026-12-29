@@ -29,10 +29,9 @@ for target in macos-arm64 macos-x86_64 windows-x86_64; do
     cross -c runtime/rt.c -o "$out/tools/$target.o"
     cross runtime/image.c "$out/tools/$target.o" "$@" -o "$out/tools/$target$ext"
     "$out/tools/mkkit" "$out/tools/$target$ext" "$dest/lib/titus/$target.kit"
-    cross seed.c "$out/tools/$target.o" "$@" -o "$dest/bin/titus$ext"
+    cross build/seed.c "$out/tools/$target.o" "$@" -o "$dest/bin/titus$ext"
     cp ../titus/apps/stock/main.titus "$dest/lib/titus/demo.titus"
     sh tests/assets.sh "$dest/lib/titus"
-    mkdir -p "$dest/lib/titus/ports"
-    cp templates/* "$dest/lib/titus/ports/"
+    make -s ports KIT="$dest/lib/titus"
     echo "Built $target"
 done
