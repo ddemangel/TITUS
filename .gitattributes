@@ -7,4 +7,3 @@
 platforms/*/bin/titus binary
 selfhost/seed.c linguist-generated=true
 platforms/** linguist-vendored=true
-compat/0.7/** linguist-vendored=true

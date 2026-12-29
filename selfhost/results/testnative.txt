@@ -1,4 +1,4 @@
-TITUS 0.10.0-dev
+TITUS 0.10.0
 26 reference programs passed (run), edited document rejected
 26 reference programs passed (build), edited document rejected
 30 conversions passed

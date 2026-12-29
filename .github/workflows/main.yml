@@ -11,45 +11,84 @@ jobs:
     uses: ./.github/workflows/action.yml
 
   release:
-    name: Publish and verify the 0.10.0-dev preview
+    name: Publish TITUS 0.10.0 and verify Latest
     needs: checks
     if: >-
       github.repository == 'ddemangel/TITUS' &&
       github.ref == 'refs/heads/main' &&
-      startsWith(github.event.head_commit.message, 'Release TITUS 0.10.0-dev (')
+      startsWith(github.event.head_commit.message, 'Release TITUS 0.10.0 (')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
-          name: titus-native-0.10.0-dev
+          name: titus-native-0.10.0
           path: dist/
-      - name: Publish preview for the checked main commit
+      - name: Require successful CodeQL analysis on this main commit
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          tag=v0.10.0-dev
+          for attempt in {1..60}; do
+            runs=$(gh api "$repo/actions/runs?head_sha=$GITHUB_SHA&event=dynamic&per_page=100")
+            ids=$(jq -r '.workflow_runs[] | select(.name == "Push on main" or .name == "CodeQL" or .path == "dynamic/codeql-bundle/codeql") | .id' <<<"$runs")
+            for id in $ids; do
+              jobs=$(gh api "$repo/actions/runs/$id/jobs?per_page=100")
+              if jq -e 'any(.jobs[]; .name == "Analyze (c-cpp)")' <<<"$jobs" >/dev/null; then
+                jq -r '.jobs[] | [.name,.status,.conclusion] | @tsv' <<<"$jobs"
+                if jq -e 'all(.jobs[]; .conclusion == "success")' <<<"$jobs" >/dev/null; then
+                  echo "CodeQL run $id passed on $GITHUB_SHA"
+                  exit 0
+                fi
+                if jq -e 'any(.jobs[]; .status == "completed" and .conclusion != "success")' <<<"$jobs" >/dev/null; then
+                  echo "::error::CodeQL run $id did not pass"
+                  exit 1
+                fi
+              fi
+            done
+            sleep 15
+          done
+          echo "::error::No successful CodeQL run with C/C++ found on $GITHUB_SHA"
+          exit 1
+      - name: Publish the checked main commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          tag=v0.10.0
           test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(ls -A dist | wc -l)" -eq 6
           (cd dist && sha256sum -c SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            test "$(gh api "$repo/git/matching-refs/tags/$tag" --jq 'length')" = 0
+            gh api "$repo/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --prerelease --latest=false --title "TITUS 0.10.0-dev · Native preview" \
-              --notes-file docs/RELEASE_0.10.0-dev.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
+              --latest --title "TITUS 0.10.0" \
+              --notes-file docs/RELEASE_0.10.0.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
           fi
           test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           gh api "$repo/releases/tags/$tag" | jq -e '
-            .prerelease and (.draft | not) and (.assets | length == 6)
+            (.prerelease | not) and (.draft | not) and (.assets | length == 6)
             and all(.assets[]; .state == "uploaded" and .size > 0)'
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir verified
           diff -qr dist verified
-          echo "Verified $tag at $GITHUB_SHA with five downloads and checksums" >> "$GITHUB_STEP_SUMMARY"
+          for attempt in {1..12}; do
+            if gh api "$repo/releases/latest" | jq -e --arg tag "$tag" '
+              .tag_name == $tag and (.prerelease | not) and (.draft | not)
+              and (.assets | length == 6)' >/dev/null; then
+              echo "Latest verified: $tag at $GITHUB_SHA, five identical downloads and checksums" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::GitHub Latest does not match $tag"
+          exit 1

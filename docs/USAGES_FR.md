@@ -1,6 +1,6 @@
 # Pourquoi choisir TITUS pour un traitement local ?
 
-> Archive 0.7 · [Document historique complet](../compat/0.7/docs/USAGES_FR.md) · [TITUS 0.10](../README.md) · [Guide actuel](GUIDE_FR.md) · [Migration](../MANUAL.md)
+> Archive 0.7 · [Document historique complet](https://github.com/ddemangel/TITUS/blob/v0.7.0/docs/USAGES_FR.md) · [TITUS 0.10](../README.md) · [Guide actuel](GUIDE_FR.md) · [Migration](../MANUAL.md)
 
 | Problème | Démonstration Linux | Source à lire |
 | --- | --- | --- |

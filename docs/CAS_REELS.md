@@ -1,6 +1,6 @@
 # Une commande reçue trois fois doit-elle vider le stock ?
 
-> Archive 0.7 · [Document historique complet](../compat/0.7/docs/CAS_REELS.md) · [TITUS 0.10](../README.md) · [Guide actuel](GUIDE_FR.md) · [Migration](../MANUAL.md)
+> Archive 0.7 · [Document historique complet](https://github.com/ddemangel/TITUS/blob/v0.7.0/docs/CAS_REELS.md) · [TITUS 0.10](../README.md) · [Guide actuel](GUIDE_FR.md) · [Migration](../MANUAL.md)
 
 ## Une vente, trois livraisons
 

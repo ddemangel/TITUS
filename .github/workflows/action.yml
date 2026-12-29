@@ -1,7 +1,8 @@
 name: TITUS CI
 on:
   push:
-    branches-ignore: [main]  # main.yml calls these same checks before publication
+    # main.yml runs the full suite. Bot and release branches run it on the PR.
+    branches-ignore: [main, "dependabot/**", "release/0.10.0"]
     tags: ["**"]
   pull_request:
   workflow_dispatch:
@@ -27,6 +28,7 @@ jobs:
       - name: Check delivered images, source, interpreter and two compilers
         run: |
           sha256sum --quiet -c SHA256SUMS
+          cc -std=c11 -Iselfhost/runtime -fsyntax-only -Werror=unused-label selfhost/seed.c
           make distribution
           make parity
           sh selfhost/tests/corpus.sh > /tmp/actual.tsv
@@ -69,13 +71,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, windows-latest]
+        os: [macos-latest, macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - if: runner.os == 'macOS'
-        run: sh selfhost/tests/desktop.sh
+        env:
+          EXPECTED_ARCH: ${{ matrix.os == 'macos-15-intel' && 'x86_64' || 'arm64' }}
+        run: |
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          sh selfhost/tests/desktop.sh
       - if: runner.os == 'Windows'
         shell: pwsh
         run: .\selfhost\tests\desktop.ps1
@@ -88,7 +94,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           package-manager-cache: false
@@ -96,10 +102,9 @@ jobs:
           node selfhost/tests/docs.cjs
           TEST_TITUS="$PWD/platforms/linux-x86_64/bin/titus" node editors/vscode/test.cjs
 
+  # Historical regression jobs use the exact v0.7.0 sources. The native
+  # release, tests and packaging above and below them use the PR checkout.
   portable:
-    defaults:
-      run:
-        working-directory: compat/0.7
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
@@ -109,8 +114,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install .
@@ -124,15 +130,13 @@ jobs:
           python -m unittest discover -s tests -p test_docs.py -v
 
   native:
-    defaults:
-      run:
-        working-directory: compat/0.7
     runs-on: ubuntu-24.04
     container: python:3.13-trixie
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
           persist-credentials: false
       - name: Install native dependencies
         run: |
@@ -165,9 +169,6 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   conversion:
-    defaults:
-      run:
-        working-directory: compat/0.7
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -179,8 +180,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: python -m pip install .
@@ -196,16 +198,14 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/build/portable
 
   package:
-    defaults:
-      run:
-        working-directory: compat/0.7
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Build and verify distributions
@@ -216,10 +216,10 @@ jobs:
           python -m build
           python -m twine check --strict dist/*
           python tools/check_package.py
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: titus-python
-          path: compat/0.7/dist/
+          path: dist/
           if-no-files-found: error
           retention-days: 7
 
@@ -246,9 +246,9 @@ jobs:
         with:
           persist-credentials: false
       - run: bash selfhost/tests/package.sh
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
-          name: titus-native-0.10.0-dev
+          name: titus-native-0.10.0
           path: dist/
           if-no-files-found: error
           retention-days: 7

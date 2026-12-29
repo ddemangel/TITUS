@@ -1,6 +1,6 @@
 # TITUS 0.10 native manual
 
-[Quick start](README.md) · [French guide](docs/GUIDE_FR.md) · [0.7 manual](compat/0.7/MANUAL.md)
+[Quick start](README.md) · [French guide](docs/GUIDE_FR.md) · [0.7 manual](https://github.com/ddemangel/TITUS/blob/v0.7.0/MANUAL.md)
 
 ## Migrating from 0.7
 
@@ -15,7 +15,7 @@ Keep your old compiler and data. Unpack 0.10 into a fresh directory, keeping eac
 | Generate C | `titus emit file.titus -o app.c` | Linux also offers `--target c11` with a C toolchain and development libraries. |
 | Convert | `titus convert file.titus --to python --project output` | TITUS, Python and Rust share a restricted subset. External libraries and arbitrary projects require manual porting. |
 | Parallel work | `titus parallel -j 2 first.titus second.titus` | POSIX, read-only inputs and separate in-memory databases. Linux also supports ordered cryptographic batches. |
-| Legacy tools | [Run 0.7 separately](compat/0.7/README.md) | Use the historical package for `verify`, `--against`, bytecode, WASI, Studio and unsupported dynamic programs. |
+| Legacy tools | [Run 0.7 separately](https://github.com/ddemangel/TITUS/blob/v0.7.0/README.md) | Use the historical package for `verify`, `--against`, bytecode, WASI, Studio and unsupported dynamic programs. |
 
 ## Build and run
 

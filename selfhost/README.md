@@ -22,7 +22,7 @@ Pour une reconstruction depuis le C et les sources TITUS, l’environnement test
 make
 make test
 make isolated
-make install PREFIX="$HOME/.local/opt/titus-0.10-dev"
+make install PREFIX="$HOME/.local/opt/titus-0.10.0"
 ```
 
 `make isolated` crée une arborescence temporaire et un chemin de recherche limité. Il vérifie l’absence de Python, Cargo et rustc dans ce chemin, reconstruit avec la chaîne C, teste les moteurs, installe la commande et exécute un programme sans outils dans le PATH. `make sanitize` instrumente le C avec AddressSanitizer et UndefinedBehaviorSanitizer. `make distribution` et `make parity` ciblent les binaires fournis sur Linux x86-64. Pour les vérifications ARM64 facultatives, renseignez `QEMU` avec le chemin absolu de qemu-aarch64 et `SYSROOT` avec une racine ARM64 Debian 13.

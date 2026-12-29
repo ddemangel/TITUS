@@ -1,9 +1,16 @@
 # Changements
 
+## 0.10.0 · 29 décembre 2026
+
+- [Cinq archives natives](https://github.com/ddemangel/TITUS/releases/tag/v0.10.0) pour Linux, macOS et Windows. La commande `titus --version`, le profil JSON et l’extension VS Code indiquent 0.10.0.
+- Le générateur C conserve les seules étiquettes de saut utilisées. Les tests comparent les reconstructions du compilateur et les sorties des 46 programmes fournis.
+- La publication attend les contrôles du dépôt et l’analyse CodeQL du même commit, puis vérifie les téléchargements et le statut « Latest ». Les mises à jour des actions GitHub partagent désormais une demande de fusion.
+- Les tests historiques utilisent la révision exacte de la [0.7.0](https://github.com/ddemangel/TITUS/tree/v0.7.0). La branche principale distribue le compilateur natif. Consultez le [guide de migration](MANUAL.md) pour les différences de langage et les limites des profils de bureau.
+
 ## 0.10.0-dev · 28 décembre 2026
 
 - La négation conserve les décimales des littéraux, des variables, des champs et des résultats de division. Le [test de régression](selfhost/tests/negative-decimal.titus) compare notamment les seuils négatifs et la double négation.
-- Le projet autonome utilise le compilateur, les contrôles de types, l’interpréteur et le convertisseur TITUS, avec un runtime C. La [chaîne de référence 0.7](compat/0.7/) reste utilisable séparément.
+- Le projet autonome utilise le compilateur, les contrôles de types, l’interpréteur et le convertisseur TITUS, avec un runtime C. La [chaîne de référence 0.7](https://github.com/ddemangel/TITUS/tree/v0.7.0) reste utilisable séparément.
 - Le compilateur traite les autorisations réseau de boucle locale, les appels HTTP JSON synchrones et en attente, les flux, les gestionnaires de requêtes et certaines branches `try` et `catch`.
 - Le lecteur SQL sait ouvrir une base issue d’un import séparé pour des projections simples. Les valeurs sont liées. Une erreur d’écriture prise en charge peut annuler une transaction `once` et libérer son identifiant pour une nouvelle tentative.
 - Quatre fonctions de lots cryptographiques répartissent les opérations indépendantes sur 1 à 16 travailleurs Linux. Les contextes des opérations et les en-têtes réutilisés sont locaux aux fils d’exécution.

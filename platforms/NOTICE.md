@@ -1,4 +1,4 @@
-# Distribution de développement
+# Distribution de TITUS 0.10.0
 
 Conserver `bin` à côté de `lib` et les mentions de licence avec chaque paquet. Les profils et tests diffèrent par plateforme. Les images du runtime sont exécutables et doivent provenir d’une source de confiance. Pour les essais, choisir des données fictives et des clés temporaires.
 
@@ -17,8 +17,8 @@ Le format direct réserve 2 Mio au code et aux littéraux par programme. Le fich
 
 TITUS est sous [licence MIT](../LICENSE). Les modèles de conversion sont livrés avec leur licence et les manifestes des dépendances des projets exportés. Les notices fournies couvrent [OpenSSL](licenses/libssl3t64.txt), [OpenSSL ARM64](licenses/arm64-openssl.txt), [Apache 2.0](licenses/Apache-2.0.txt), [SQLite](licenses/libsqlite3-0.txt), [zlib](licenses/zlib1g.txt), [Zstandard](licenses/libzstd1.txt) et [Zig](licenses/Zig.txt). La bibliothèque SQLite du paquet x86-64 vient de la compilation groupée de `libsqlite3-sys`. Les bibliothèques système macOS et Windows restent fournies par les systèmes respectifs. Le SDK et le compilateur Zig ne sont pas distribués dans ce paquet.
 
-## Vérifier la préversion 0.10.0-dev sur le système cible
+## Vérifier TITUS 0.10.0 sur le système cible
 
-Pour macOS, `sh selfhost/tests/desktop.sh` depuis la racine compare la démo, l’interpréteur, l’exécutable produit et une conversion de catalogue. Pour Windows x64, `.\selfhost\tests\desktop.ps1` vérifie la version, les diagnostics, la démo et l’application native. Les [essais sur les cinq systèmes](https://github.com/ddemangel/TITUS/blob/v0.10.0-dev/docs/VALIDATION.md) ont vérifié le parcours de stock sur chaque cible. Le contrôle Linux du script shell ne certifie pas macOS. Les scripts ne modifient pas les réglages de sécurité de l’hôte.
+Pour macOS, `sh selfhost/tests/desktop.sh` depuis la racine compare la démo, l’interpréteur, l’exécutable produit et une conversion de catalogue. Pour Windows x64, `.\selfhost\tests\desktop.ps1` vérifie la version, les diagnostics, la démo et l’application native. Les [essais sur les cinq systèmes](https://github.com/ddemangel/TITUS/blob/v0.10.0/docs/VALIDATION.md) ont vérifié le parcours de stock sur chaque cible. Le contrôle Linux du script shell ne certifie pas macOS. Les scripts ne modifient pas les réglages de sécurité de l’hôte.
 
 Les commandes de lots cryptographiques exigent le profil OpenSSL de Linux. Les services HTTP locaux nécessitent POSIX. Le contrôle du code rejette la génération vers une préversion qui ne possède pas une primitive requise. `titus spec --json` décrit le profil Linux de référence dans toutes les archives. Sur une préversion de bureau, les restrictions de cette notice s’appliquent en plus.
