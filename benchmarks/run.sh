@@ -8,7 +8,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mode=${1:-short}
 case "$mode" in short|full|smoke) ;; *) echo "usage: $0 [short|full|smoke]" >&2; exit 2 ;; esac
-test "$("$cli" --version)" = 'TITUS 0.10.0'
+test "$("$cli" --version)" = 'TITUS 0.10.1'
 printf 'REFUS | 42 | 20 carnets\n1\n42 | 2 carnets\n' >"$work/orders.expected"
 printf '1\n0\n1\n' >"$work/lookup.expected"
 echo 32500000 >"$work/find.expected"

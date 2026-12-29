@@ -12,9 +12,9 @@ function Invoke-TitusNative {
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 New-Item $work -ItemType Directory | Out-Null
 try {
-    if ((Invoke-TitusNative --version) -ne 'TITUS 0.10.0') { throw 'Unexpected version' }
+    if ((Invoke-TitusNative --version) -ne 'TITUS 0.10.1') { throw 'Unexpected version' }
     $spec = (Invoke-TitusNative spec --json) | ConvertFrom-Json
-    if ($spec.version -ne '0.10.0') { throw 'Unexpected spec version' }
+    if ($spec.version -ne '0.10.1') { throw 'Unexpected spec version' }
     $check = (Invoke-TitusNative check $src --json) | ConvertFrom-Json
     if ($check.ok -ne $true) { throw 'Stock program failed validation' }
     if ((Invoke-TitusNative demo stock) -ne $expected) { throw 'Demo result mismatch' }
@@ -32,6 +32,14 @@ try {
     if ($LASTEXITCODE -ne 0 -or ($actual -join [Environment]::NewLine) -ne $expectedDecimals) { throw 'Native decimal result mismatch' }
     Write-Output 'Decimal negation confirmed on Windows x64'
     Write-Output 'Local application and CLI passed on Windows x64'
+    $guard = (Resolve-Path './selfhost/tests/guard.titus').Path
+    $expectedGuard = (Get-Content -Encoding UTF8 './selfhost/tests/expected/guard.txt') -join [Environment]::NewLine
+    if ((Invoke-TitusNative run $guard) -ne $expectedGuard) { throw 'Guard VM result mismatch' }
+    $program = Join-Path $work 'guard.exe'
+    Invoke-TitusNative build $guard -o $program
+    $actual = & $program
+    if ($LASTEXITCODE -ne 0 -or ($actual -join [Environment]::NewLine) -ne $expectedGuard) { throw 'Guard native result mismatch' }
+    Write-Output 'Error recovery and rollback passed on Windows x64'
 } finally {
     Remove-Item -Recurse -Force -LiteralPath $work
 }

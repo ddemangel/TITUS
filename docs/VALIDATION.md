@@ -1,4 +1,8 @@
-# Testing the TITUS 0.10.0 release
+# Testing TITUS 0.10.1
+
+The [native rebuild workflow](../.github/workflows/rebuild.yml) builds both Linux images on their respective hardware and cross-compiles the desktop images. CI runs repeated recovery, rollback and allocation tests through the interpreter and native code on all five target systems. A dedicated CodeQL job checks the active C translation unit including both guard implementations. Native archives must pass the file inventory check. The Linux archive also exercises standalone conversion before and after the optional templates are installed.
+
+## Earlier validation of 0.10.0
 
 The [release workflow](../.github/workflows/main.yml) requires both the full test suite and the separate CodeQL run on the same main commit. It also checks the tag, downloads the five native archives, the portable source archive and the checksum list and verifies GitHub’s Latest designation.
 

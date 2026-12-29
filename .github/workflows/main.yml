@@ -10,26 +10,16 @@ jobs:
   checks:
     uses: ./.github/workflows/action.yml
 
-  release:
-    name: Publish TITUS 0.10.0 and verify Latest
-    needs: checks
-    if: >-
-      github.repository == 'ddemangel/TITUS' &&
-      github.ref == 'refs/heads/main' &&
-      startsWith(github.event.head_commit.message, 'Release TITUS 0.10.0 (')
+  scanning:
+    name: Verify the CodeQL results on main
+    if: github.repository == 'ddemangel/TITUS'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 22
     permissions:
-      contents: write
+      contents: read
       actions: read
+      security-events: read
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: titus-native-0.10.0
-          path: dist/
       - name: Require successful CodeQL analysis on this main commit
         shell: bash
         env:
@@ -58,6 +48,44 @@ jobs:
           done
           echo "::error::No successful CodeQL run with C/C++ found on $GITHUB_SHA"
           exit 1
+      - name: Check the published scanning results on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          for attempt in {1..12}; do
+            gh api --paginate --slurp "$repo/code-scanning/alerts?ref=refs%2Fheads%2Fmain&state=open&per_page=100" > "$RUNNER_TEMP/open.json"
+            count=$(jq -e '[.[][] | select(.rule.severity == "error" or
+              .rule.security_severity_level == "high" or .rule.security_severity_level == "critical")] | length' "$RUNNER_TEMP/open.json")
+            status=$(gh api "$repo/code-scanning/alerts/6" --jq '.state')
+            echo "Open error/high/critical alerts on main: $count. Alert 6: $status."
+            if [[ $count == 0 && $status == fixed ]]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Check the repository code scanning results before publishing."
+          exit 1
+
+  release:
+    name: Publish TITUS 0.10.1 and verify Latest
+    needs: [checks, scanning]
+    if: >-
+      github.repository == 'ddemangel/TITUS' &&
+      github.ref == 'refs/heads/main' &&
+      startsWith(github.event.head_commit.message, 'Release TITUS 0.10.1 (')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.10.1
+          path: dist/
       - name: Publish the checked main commit
         shell: bash
         env:
@@ -65,15 +93,15 @@ jobs:
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          tag=v0.10.0
+          tag=v0.10.1
           test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(ls -A dist | wc -l)" -eq 7
           (cd dist && sha256sum -c SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api "$repo/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest --title "TITUS 0.10.0" \
-              --notes-file docs/RELEASE_0.10.0.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
+              --latest --title "TITUS 0.10.1" \
+              --notes-file docs/RELEASE_0.10.1.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
           fi
           test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           gh api "$repo/releases/tags/$tag" | jq -e '

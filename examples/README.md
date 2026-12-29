@@ -1,6 +1,6 @@
 # Cinq recettes TITUS
 
-Lancez les commandes depuis la racine du projet après avoir mis le dossier `bin` de la distribution Linux dans votre `PATH`. Le dossier `quickstart` contient les cinq sources et leurs conversions de référence.
+Lancez les commandes depuis la racine du projet après avoir mis le dossier `bin` de la distribution Linux dans votre `PATH`. Le dossier `quickstart` contient les cinq sources TITUS. Le dépôt et l’archive source ajoutent leurs conversions de référence.
 
 | Programme à exécuter avec `titus run` | À essayer |
 | --- | --- |
@@ -23,9 +23,11 @@ Pour une signature de fichier, voir [le document et les programmes associés](..
 ## Convertir un exemple
 
 ```sh
-titus convert examples/quickstart/01_sign_message.titus --to python
-titus convert examples/quickstart/01_sign_message.py --to rust
-titus convert examples/quickstart/01_sign_message.rs --to titus
+titus convert examples/quickstart/01_sign_message.titus --to python -o essai.py
+titus convert essai.py --to rust -o essai.rs
+titus convert essai.rs --to titus
 ```
+
+Depuis une archive native, copiez d’abord `selfhost/templates` de l’archive source de même version vers `platforms/<cible>/lib/titus/ports` pour activer la création de projets Python et Rust autonomes. La conversion de fichiers ci-dessus fonctionne sans cet ajout.
 
 Le convertisseur accepte les six directions entre les trois syntaxes du sous-ensemble commun. `--project NOUVEAU_DOSSIER` inclut les modèles de support pour la destination. L’import de projets arbitraires et les dépendances externes propres à un projet dépassent ce périmètre.

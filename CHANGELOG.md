@@ -1,5 +1,12 @@
 # Changements
 
+## 0.10.1
+
+- Le runtime conserve un contexte de reprise par thread pour les primitives, les transactions et les traitements par lots. Les tests répètent les erreurs et contrôlent la reprise, le stock et les annulations de transaction.
+- Les cinq archives natives contiennent les exemples TITUS. Les modèles Python et Rust pour les projets exportés restent disponibles dans l’archive source.
+- Le README et le guide français proposent une boutique en cinq lignes, puis un catalogue, une commande signée et le service local. Les exemples sont exécutés pendant les tests.
+- CodeQL analyse séparément le runtime compilé et le C généré. Le contrôle de publication vérifie aussi les alertes sur la branche principale.
+
 ## 0.10.0 · 29 décembre 2026
 
 - [Cinq archives natives](https://github.com/ddemangel/TITUS/releases/tag/v0.10.0) pour Linux, macOS et Windows. La commande `titus --version`, le profil JSON et l’extension VS Code indiquent 0.10.0.

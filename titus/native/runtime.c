@@ -10,7 +10,10 @@ static int depth = 0, current_line = 0;
 #include <setjmp.h>
 #define TT_LOCAL _Thread_local
 static TT_LOCAL size_t live_objects;
-static TT_LOCAL jmp_buf *handler;
+/* One leaf primitive at a time per thread. Keep the environment here, never
+   a pointer into a caller's stack. Its setjmp frame must still be active. */
+static TT_LOCAL jmp_buf guard_target;
+static TT_LOCAL bool guard_active;
 static TT_LOCAL char caught[1100];
 static TT_LOCAL int caught_line;
 static void capture_fault(const char *reason){
@@ -27,7 +30,7 @@ static void once_abort(void);
 #endif
 static void fail(const char *m) {
 #ifdef TITUS_FLOW
-    if(handler){capture_fault(m);longjmp(*handler,1);}
+    if(guard_active){capture_fault(m);longjmp(guard_target,1);}
 #endif
     fflush(stdout);
 #ifdef TITUS_DIAGNOSTICS
@@ -90,7 +93,7 @@ static Obj *new_obj(int kind) {
 #endif
     *o = (Obj){.refs = 1, .kind = kind};
 #ifdef TITUS_FLOW
-    if(handler){
+    if(guard_active){
         if(used_slots==slot_capacity){
             slot_capacity=slot_capacity?slot_capacity*2:32;
             tracked=grow(tracked,slot_capacity*sizeof *tracked);

@@ -52,3 +52,17 @@ saved = db sql
   SELECT id FROM rows
 ensure(len(saved) == 2, "wrong final state")
 print ok
+
+# Calls after a catch must allocate normally and install a fresh recovery point.
+for each round in range(0, 64)
+  try
+    print json_parse("[bad]")
+  catch error
+    ensure(len(error) > 0, "missing diagnostic")
+  ticket = [round, 8]
+  ensure(ticket[1] == 8, "wrong value after recovery")
+  try
+    print 9223372036854775807 + 1
+  catch error
+    ensure(len(error) > 0, "missing arithmetic diagnostic")
+  ensure(round + 1 > round, "wrong number after recovery")

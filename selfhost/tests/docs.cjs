@@ -37,9 +37,14 @@ try {
       if (file && !file.includes('://')) assert.ok(fs.existsSync(path.resolve(path.dirname(f),file)), f + ' -> ' + file)
     }
   }
+  const tutorial = ['1300\n8\n','applied\nreplay\nreplay\n8\n','True\nFalse\n']
+  for (const heading of ['English', 'Français']) {
+    const section = read('README.md').split('## ' + heading + '\n')[1].split('\n---\n')[0]
+    assert.equal(section.split('```titus\n').length - 1, tutorial.length, heading)
+  }
   for (const [file, wants] of [
-    ['README.md', ['applied\nreplay\nreplay\n8\n', 'True\nFalse\n']],
-    ['docs/GUIDE_FR.md', ['True\nFalse\n','650\n']]
+    ['README.md', [...tutorial, ...tutorial]],
+    ['docs/GUIDE_FR.md', ['1300\n8\n','True\nFalse\n','650\n']]
   ]) {
     const blocks = read(file).split('```titus\n').slice(1)
     assert.equal(blocks.length, wants.length)
@@ -50,6 +55,12 @@ try {
   assert.equal(recipes.length,5)
   for (const src of recipes) {
     assert.equal(run(cli,'run',path.join(quick,src)),read('selfhost/tests/expected/' + src.slice(0,-6) + '.txt'))
+  }
+  const order = read('examples/quickstart/04_orders_with_signature.titus')
+  for (const [qty, expected] of [[3,'7\n1\n1950\n'],[11,'10\n0\n0\n'],[0,'10\n0\n0\n']]) {
+    const status = qty === 3 ? ['applied','replay','replay'] : Array(3).fill('rejected')
+    const attempts = status.map((value,i) => (i+1) + '\n' + value + '\n').join('')
+    program('shop-' + qty, order.replace('quantity = 2','quantity = ' + qty), attempts + expected)
   }
   const data = json('benchmarks/samples.json')
   const builds = json('benchmarks/builds.json')

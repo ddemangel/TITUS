@@ -2,7 +2,7 @@ name: TITUS CI
 on:
   push:
     # main.yml runs the full suite. Bot and release branches run it on the PR.
-    branches-ignore: [main, "dependabot/**", "release/0.10.0", "release/0.10.0-bootstrap"]
+    branches-ignore: [main, "dependabot/**", "release/0.10.0", "release/0.10.0-bootstrap", "release/0.10.1"]
     tags: ["**"]
   pull_request:
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
           make sanitize
         env:
           UBSAN_OPTIONS: halt_on_error=1
-          ASAN_OPTIONS: detect_leaks=1
+          ASAN_OPTIONS: detect_leaks=1:detect_stack_use_after_return=1
       - name: Check benchmark outputs without timing thresholds
         run: bash benchmarks/run.sh smoke
 
@@ -79,6 +79,52 @@ jobs:
         with:
           name: titus-compiler-analysis
           path: ${{ runner.temp }}/seed.sarif
+          if-no-files-found: error
+          retention-days: 7
+
+  runtime-scan:
+    name: CodeQL on the compiled C runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Extract the same OpenSSL headers as the Linux build
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/headers"
+          docker run --rm -v "$RUNNER_TEMP/headers:/out" debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends libssl-dev
+            cp -R /usr/include/openssl /out/
+            cp /usr/include/x86_64-linux-gnu/openssl/*.h /out/openssl/'
+      - name: Analyze the active guard, database and worker paths
+        run: |
+          set -euo pipefail
+          cli=$(printf '%s\n' "$RUNNER_TOOL_CACHE"/CodeQL/*/x64/codeql/codeql | sort -V | tail -1)
+          test -x "$cli"
+          db="$RUNNER_TEMP/runtime-db"
+          "$cli" database create "$db" --language=cpp \
+            --command="cc -std=c11 -I$RUNNER_TEMP/headers -Ititus/native -c selfhost/runtime/rt.c -o $RUNNER_TEMP/runtime.o"
+          unzip -Z1 "$db/src.zip" > "$RUNNER_TEMP/runtime-sources"
+          for file in titus/native/runtime.c selfhost/runtime/flow.inc selfhost/runtime/batch.inc; do
+            grep -F "$file" "$RUNNER_TEMP/runtime-sources"
+          done
+          "$cli" database analyze "$db" codeql/cpp-queries --threads=2 \
+            --format=sarif-latest --output="$RUNNER_TEMP/runtime.sarif"
+          jq -e '(.runs | length) > 0 and all(.runs[];
+            .tool.driver.name == "CodeQL" and
+            any(.tool.driver.rules[]; .id == "cpp/using-expired-stack-address") and
+            (.results | type == "array" and length == 0))' \
+            "$RUNNER_TEMP/runtime.sarif"
+          echo "Compiled runtime passed the CodeQL C/C++ suite." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the runtime analysis report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: titus-runtime-analysis
+          path: ${{ runner.temp }}/runtime.sarif
           if-no-files-found: error
           retention-days: 7
 
@@ -321,7 +367,7 @@ jobs:
       - run: bash selfhost/tests/package.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: titus-native-0.10.0
+          name: titus-native-0.10.1
           path: dist/
           if-no-files-found: error
           retention-days: 7
@@ -335,12 +381,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: titus-native-0.10.0
+          name: titus-native-0.10.1
       - name: Test the exact source archive that will be published
         run: |
           sha256sum -c SHA256SUMS
-          tar -xzf TITUS-0.10.0-source.tar.gz
-          cd TITUS-0.10.0-source
+          tar -xzf TITUS-0.10.1-source.tar.gz
+          cd TITUS-0.10.1-source
           test ! -e platforms
           apt-get update -qq
           apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev

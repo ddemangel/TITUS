@@ -13,7 +13,7 @@ trap 'rm -rf "$d"' EXIT
 t="$PWD/platforms/$platform/bin/titus"
 src="$PWD/titus/apps/stock/main.titus"
 expected="$PWD/selfhost/tests/expected/app-stock.txt"
-test "$("$t" --version)" = "TITUS 0.10.0"
+test "$("$t" --version)" = "TITUS 0.10.1"
 test "$("$t" spec --json)" = "$(cat selfhost/spec.json)"
 "$t" check "$src" --json | grep -Fx '{"ok":true,"diagnostics":[]}'
 "$t" demo stock >"$d/demo"
@@ -32,3 +32,9 @@ decimals="$PWD/selfhost/tests/negative-decimal.titus"
 for mode in vm direct; do cmp selfhost/tests/expected/negative-decimal.txt "$d/decimal-$mode"; done
 echo "Decimal negation confirmed on $platform"
 echo "Local application, conversion and CLI passed on $platform"
+guard="$PWD/selfhost/tests/guard.titus"
+"$t" run "$guard" >"$d/guard-vm"
+"$t" build "$guard" -o "$d/guard"
+"$d/guard" >"$d/guard-direct"
+for mode in vm direct; do cmp selfhost/tests/expected/guard.txt "$d/guard-$mode"; done
+echo "Error recovery and rollback passed on $platform"
