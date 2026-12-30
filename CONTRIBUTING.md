@@ -10,3 +10,16 @@ Work on a branch with trusted fixtures and disposable inputs. Use Debian 13 x86-
 - Keep generated binaries and platform archives in the release assets. The release workflow checks all five native kits and rebuilds the exact source archive before publishing.
 
 Report sensitive issues via [SECURITY.md](SECURITY.md). Never commit credentials, private keys or real databases.
+
+## Required checks
+
+The protected branch keeps its existing check names. The four portable checks use the same frozen reference corpus and current documentation. Their numbers identify historical CI contexts. The actual engines are listed below.
+
+| Required check | Test on the 0.15 release |
+|---|---|
+| portable (3.11) | Interpreter |
+| portable (3.12) | Direct build |
+| portable (3.13) | C11 build |
+| portable (3.14) | LLVM build |
+| native | Cold bootstrap without LLVM, rollback, checked arithmetic and signed orders |
+| package | Unpack and compare all five kits against the source release |

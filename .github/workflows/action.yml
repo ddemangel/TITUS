@@ -278,3 +278,100 @@ jobs:
           make -s -j3 LLVM=1 -C selfhost test packed
           diff -qr selfhost/build/packed/bin ../TITUS-0.15.0-linux-x86_64/bin
           diff -qr selfhost/build/packed/lib ../TITUS-0.15.0-linux-x86_64/lib
+
+  # Branch protection uses the original four context identifiers. Each now
+  # checks the frozen portable corpus on one current engine, from a release
+  # archive without a checkout. The numbers are stable check IDs only.
+  portable:
+    name: portable (${{ matrix.context }})
+    needs: packages
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {context: "3.11", engine: run}
+          - {context: "3.12", engine: direct}
+          - {context: "3.13", engine: c11}
+          - {context: "3.14", engine: llvm}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.15.0
+      - name: Replay portable language, SQLite, signature and documentation tests via ${{ matrix.engine }}
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -eu
+          sha256sum --quiet -c SHA256SUMS
+          if test "$ENGINE" = c11 || test "$ENGINE" = llvm; then
+            apt-get update -qq
+            apt-get install -y --no-install-recommends build-essential libssl-dev libsqlite3-dev zlib1g-dev libllvm19
+          fi
+          tar -xzf TITUS-0.15.0-linux-x86_64.tar.gz
+          cd TITUS-0.15.0-linux-x86_64
+          export TITUS_TEST_CLI="$PWD/bin/titus"
+          sh selfhost/tests/readme.sh
+          sh selfhost/tests/corpus.sh > /tmp/actual
+          diff -u selfhost/results/programmes.tsv /tmp/actual
+          sh selfhost/tests/parity.sh "$ENGINE" > /tmp/portable
+          tail -1 /tmp/portable | tee -a "$GITHUB_STEP_SUMMARY"
+
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Bootstrap without LLVM and check signed orders on both native backends
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev
+            make -s -j3 -C selfhost LLVM=0 test
+            export TITUS_TEST_CLI="$PWD/selfhost/build/bin/titus"
+            sh selfhost/tests/parallel-shop.sh
+            sh selfhost/tests/reduction.sh
+            sh selfhost/tests/performance.sh
+            source=examples/quickstart/04_orders_with_signature
+            "$TITUS_TEST_CLI" build "$source.titus" -o /tmp/orders
+            "$TITUS_TEST_CLI" build "$source.titus" --target c11 -o /tmp/orders-c
+            for exe in /tmp/orders /tmp/orders-c; do
+              PATH=/no-tools "$exe" > /tmp/out
+              cmp "$source.txt" /tmp/out
+            done'
+
+  package:
+    needs: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.15.0
+      - name: Check archive layout, examples, licenses and compiler sources on all five platforms
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 6
+          for archive in *.tar.gz; do tar -xzf "$archive"; done
+          unzip -q TITUS-0.15.0-windows-x86_64.zip
+          ref=TITUS-0.15.0-source
+          test ! -e "$ref/bin" && test ! -e "$ref/platforms"
+          (cd "$ref/selfhost" && sha256sum -c seed.sha256)
+          for platform in linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64; do
+            root="TITUS-0.15.0-$platform"
+            exe=bin/titus
+            if [[ $platform == windows-* ]]; then exe=bin/titus.exe; else test -x "$root/$exe"; fi
+            test -s "$root/$exe"
+            test -s "$root/lib/titus/$platform-small.kit"
+            test -s "$root/lib/titus/$platform.kit"
+            for f in LICENSE README.md TITUS-Boutique.html TITUS-Demo.html docs/index.html selfhost/seed.c; do
+              cmp "$ref/$f" "$root/$f"
+            done
+            for d in selfhost/src examples titus/apps licenses; do diff -qr "$ref/$d" "$root/$d"; done
+          done
+          if find . -type f \( -iname '*.py' -o -iname '*.pyc' -o -iname '*.rs' -o -iname 'cargo.*' -o -iname '*.pem' -o -iname '*.key' \) | grep .; then exit 1; fi
