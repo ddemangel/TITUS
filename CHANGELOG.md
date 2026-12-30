@@ -1,5 +1,13 @@
 # Changements
 
+## 0.15.0
+
+- L’application peut traiter les commandes une par une sur l’entrée standard. Chaque réponse est transmise immédiatement.
+- Le compilateur produit un module LLVM complet. Linux x86-64 peut le transformer en exécutable avec LLVM 19.
+- Les cinq kits incluent la signature, le chiffrement, SQLite sur disque et la compression. Le code de construction et les tests fonctionnent sans Python ni Rust.
+- Les [notes de migration](docs/RELEASE_0.15.0.md) indiquent les prérequis, les changements de distribution et les limites.
+- Les liens et fonctionnalités des sections historiques correspondent aux versions citées.
+
 ## 0.10.1
 
 - Le runtime conserve un contexte de reprise par thread pour les primitives, les transactions et les traitements par lots. Les tests répètent les erreurs et contrôlent la reprise, le stock et les annulations de transaction.
@@ -23,7 +31,7 @@
 - Quatre fonctions de lots cryptographiques répartissent les opérations indépendantes sur 1 à 16 travailleurs Linux. Les contextes des opérations et les en-têtes réutilisés sont locaux aux fils d’exécution.
 - Les images Linux compactes évitent de charger la pile cryptographique complète pour certains programmes. Le format du runtime change. Conserver les exécutables et les fichiers `.kit` d’une même livraison.
 - `titus demo` propose sept cas, `titus spec --json` expose les exemples et `titus check --json -` lit une entrée standard et propose un indice de correction. L’extension locale VS Code invoque la commande native.
-- La distribution inclut Linux x86-64 et ARM64, deux préversions Mac et une préversion Windows. Les limites de chaque plateforme sont dans la [notice](platforms/NOTICE.md).
+- La distribution inclut Linux x86-64 et ARM64, deux préversions Mac et une préversion Windows. Les limites de chaque plateforme sont dans la [notice](https://github.com/ddemangel/TITUS/blob/v0.10.1/platforms/NOTICE.md).
 
 Cette version de travail est destinée aux essais de migration. La version antérieure de référence est [TITUS 0.7](https://github.com/ddemangel/TITUS/tree/37bdf3143d5d3206192b0e7581ffc77064896565).
 

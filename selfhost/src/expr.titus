@@ -75,8 +75,11 @@ function bindFunction(app, f, name, args, asResponse)
         if used
           append(extra, n)
           append(args, variable(f, n))
+  # A protected call has its own specialization, including recursive calls.
+  # Untouched hot paths pay no per-call error test.
+  protectedCall = f.guarded and not asResponse
   for each existing in app.procs
-    if existing.name == name and existing.argc == len(args) and existing.respond == asResponse
+    if existing.name == name and existing.argc == len(args) and existing.respond == asResponse and existing.propagate == protectedCall
       fits = true
       for each j in range(0, len(args))
         actual = f.regs[args[j]]
@@ -90,6 +93,8 @@ function bindFunction(app, f, name, args, asResponse)
         return emitOp(f, "call", existing.result, args, text(existing.id))
   callee = newProc(app, name, len(args))
   callee.respond = asResponse
+  callee.propagate = protectedCall
+  callee.guarded = protectedCall
   for each i in range(0, len(args))
     paramName = ""
     if i < formal
@@ -106,6 +111,12 @@ function bindFunction(app, f, name, args, asResponse)
     step(callee, "return", -1, [], "")
   else
     ensure(app.lines[header.stop - 1].indent == app.lines[defpos + 1].indent and app.lines[header.stop - 1].parts.words[0] == "return", "function must end with return: " + name)
+  if len(callee.traps) > 0
+    # Return through ordinary cleanup. The caller branches on the pending
+    # fault before it can read the placeholder. A local catch consumes it.
+    for each faultEdge in callee.traps
+      faultEdge.target = len(callee.ops)
+    step(callee, "return", -1, [], "")
   return emitOp(f, "call", callee.result, args, text(callee.id))
 
 function asJson(app, f, x)
@@ -149,9 +160,47 @@ function asJson(app, f, x)
 
 function invoke(app, f, name, args, fixed)
   if has(" get_json post_json get_json_async post_json_async wait cancel wait_any get_json_many get_json_stream ", " " + name + " ")
+    if fixed != "" and not has(fixed, "{{") and not has(fixed, "}}") and has(" get_json post_json get_json_async post_json_async ", " " + name + " ")
+      targetURL = plain(fixed)
+      matched = false
+      for each access in app.allowed
+        if zFind(access, "network ", 0) == 0
+          originURL = zSlice(access, 8, zSize(access))
+          matched = matched or targetURL == originURL or zFind(targetURL, originURL + "/", 0) == 0
+      ensure(matched, "permission denied for network origin")
     return requestValue(app, f, name, args)
   if has(" sign_many verify_many encrypt_many decrypt_many ", " " + name + " ")
     return batchValue(app, f, name, args)
+  if not app.tool and getDef(app, name) < 0
+    if name == "min" or name == "max" or name == "count_equal"
+      needed = 1
+      service = "zSafeMin"
+      if name == "max"
+        service = "zSafeMax"
+      if name == "count_equal"
+        service = "zSafeCountEqual"
+        needed = 2
+      ensure(len(args) == needed, "wrong list operation argument count")
+      requireType(f, args[0], "*number")
+      if needed == 2
+        requireType(f, args[1], "number")
+      return emitOp(f, "builtin", kindOf("number"), args, service)
+    if name == "object"
+      ensure(len(args) == 0, "object takes no arguments")
+      return emitOp(f, "builtin", kindOf("json"), [literal(f, "{{}}")], "zData")
+    if name == "keys"
+      ensure(len(args) == 1, "keys expects an object")
+      requireType(f, args[0], "json")
+      return emitOp(f, "builtin", kindOf("*text"), args, "zSafeKeys")
+    if name == "put" or name == "remove" or name == "has_key"
+      ensure((name == "put" and len(args) == 3) or (name != "put" and len(args) == 2), "expected an object, key and optional value")
+      requireType(f, args[0], "json")
+      requireType(f, args[1], "text")
+      if name == "has_key"
+        return emitOp(f, "builtin", kindOf("bool"), args, "zSafeHasKey")
+      if name == "remove"
+        return emitOp(f, "builtin", kindOf("json"), args, "zSafeRemoveField")
+      return emitOp(f, "builtin", kindOf("json"), [args[0], args[1], asJson(app, f, args[2])], "zSafePutField")
   if name == "len" and len(args) == 1 and f.regs[args[0]].name == "json"
     return emitOp(f, "builtin", kindOf("number"), args, "zDataLen")
   if name == "csv_text"
@@ -183,6 +232,9 @@ function invoke(app, f, name, args, fixed)
     return emitOp(f, "builtin", kindOf("number"), args, "zAsInt")
   if name == "append"
     ensure(len(args) == 2, "append needs two arguments")
+    if full(f.regs[args[0]]) == "*json" and f.regs[args[1]].name != "json"
+      encoded = asJson(app, f, args[1])
+      return pushValue(f, args[0], emitOp(f, "builtin", kindOf("json"), [encoded], "zData"))
     return pushValue(f, args[0], args[1])
   if name == "len"
     ensure(len(args) == 1 and (f.regs[args[0]].name == "list" or f.regs[args[0]].name == "text"), "len needs list or text")
@@ -256,6 +308,15 @@ function invoke(app, f, name, args, fixed)
         ensure(false, "use a decimal field for a decimal value")
       sameType(sh.fields[i].kind, f.regs[args[i]])
     return emitOp(f, "record", kindOf(name), args, "")
+  if name == "dot" and getDef(app, name) < 0
+    ensure(len(args) == 2, "dot needs two lists")
+    requireType(f, args[0], "*number")
+    requireType(f, args[1], "*number")
+    return emitOp(f, "builtin", kindOf("number"), args, "zSafeDot")
+  if name == "sum_squares" and getDef(app, name) < 0
+    ensure(len(args) == 1, "sum_squares needs one list")
+    requireType(f, args[0], "*number")
+    return emitOp(f, "builtin", kindOf("number"), args, "zSafeSquares")
   return userCall(app, f, name, args)
 
 function renderLiteral(app, f, raw)
@@ -320,8 +381,25 @@ function lower(app, f, e, id)
     return variable(f, v)
   if op == "list"
     out = emitOp(f, "list", Kind("list", ""), [], "")
+    # Preserve the typed representation for homogeneous data. Mixed items
+    # become checked JSON values, never untagged machine words.
+    elements = []
+    firstKind = ""
+    dynamicItems = false
     for each i in children
-      pushValue(f, out, lower(app, f, e, i))
+      element = lower(app, f, e, i)
+      append(elements, element)
+      tag = full(f.regs[element])
+      if firstKind == ""
+        firstKind = tag
+      if firstKind != tag or tag == "bool" or f.regs[element].name == "list"
+        dynamicItems = true
+    for each value in elements
+      if dynamicItems
+        serialized = asJson(app, f, value)
+        pushValue(f, out, emitOp(f, "builtin", kindOf("json"), [serialized], "zData"))
+      else
+        pushValue(f, out, value)
     return out
   if op == "invoke"
     fn = e.nodes[children[0]]
@@ -330,6 +408,19 @@ function lower(app, f, e, id)
     fixed = ""
     if len(children) > 1 and e.nodes[children[1]].op == "str"
       fixed = e.nodes[children[1]].value
+    if fn.value == "column" and getDef(app, fn.value) < 0
+      ensure(len(children) == 3 and e.nodes[children[2]].op == "str", "column needs rows and a fixed field name")
+      rows = lower(app, f, e, children[1])
+      ensure(f.regs[rows].name == "list", "column expects a list of records")
+      form = shapeOf(app, f.regs[rows].item)
+      ensure(form >= 0, "column expects records")
+      key = plain(e.nodes[children[2]].value)
+      offset = fieldAt(app.shapes[form], key)
+      ensure(offset >= 0, "unknown field " + key)
+      ensure(app.shapes[form].fields[offset].kind.name == "number", "column needs an integer field")
+      return emitOp(f, "builtin", kindOf("*number"), [rows, integer(f, offset)], "zColumnI")
+    if fn.value == "serve_lines"
+      return serveLines(app, f, e, children)
     if fn.value == "serve_json"
       return serveValue(app, f, e, children)
     if fn.value == "sum" and len(children) == 2

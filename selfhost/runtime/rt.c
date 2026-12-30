@@ -35,7 +35,7 @@ static void report_json(int line,const char *reason){
 #include "runtime.c"
 #define TITUS_USES_ONCE 1
 #include "sql.c"
-#ifdef TITUS_DESKTOP
+#ifdef _WIN32
 #include "platform.inc"
 #endif
 #include "once.c"
@@ -43,17 +43,13 @@ static void report_json(int line,const char *reason){
 #include "pack.c"
 #define TITUS_REUSE_PUBLIC 1
 #include "transport.c"
-#ifndef TITUS_DESKTOP
 #include "crypto.c"
 #include "keys.c"
-#endif
 // clang-format on
 
 static int nargs;
 static char **argsv;
-#ifndef TITUS_DESKTOP
 static OSSL_PROVIDER *key_support;
-#endif
 static sqlite3 *schema;
 static Obj *db_names[16];
 static sqlite3_stmt *pending;
@@ -91,9 +87,7 @@ static void sql_cleanup(void) {
     for (size_t i = 0; i < DML_CAPACITY; i++)
         free(held_sql[i]);
 }
-#ifndef TITUS_DESKTOP
 static void provider_cleanup(void) { OSSL_PROVIDER_unload(key_support); }
-#endif
 void rt_close(void) {
     if (close_databases)
         close_databases();
@@ -153,14 +147,47 @@ void rt_set_i(Obj *o, N i, N v) {
 Obj *rt_number(N n) { return to_text(n); }
 Obj *rt_bool(N n) { return bool_text(n); }
 Obj *rt_show_list(Obj *o) { return list_text(o); }
+static Obj *int_buffer(uint64_t count){
+    if(count > SIZE_MAX/sizeof(Item) || count > LLONG_MAX)fail("list too large");
+    Obj *xs=rt_list();
+    if(count)xs->items=grow(NULL,(size_t)count*sizeof(Item));
+    xs->len=xs->cap=(N)count;
+    return xs;
+}
 Obj *rt_range(N lo, N hi) {
-    Obj *xs = rt_list();
-    for (N i = lo; i < hi; i++)
-        push_int(xs, i);
+    if(hi<=lo)return rt_list();
+    Obj *xs=int_buffer((uint64_t)hi-(uint64_t)lo);
+    for(N i=0;i<xs->len;i++)xs->items[i].i=lo+i;
     return xs;
 }
 N rt_series(N a, N b) { return sum_range(a, b); }
-N rt_sum(Obj *o) { return sum_ints(o); }
+#if defined(TITUS_LLVM_AVX2) || defined(TITUS_DESKTOP)
+#include "reduction.h"
+#ifdef TITUS_LLVM_AVX2
+extern N tt_sum_avx2(const Item *items, N count, uint64_t bound);
+#endif
+#endif
+N rt_sum(Obj *o) {
+#if defined(TITUS_LLVM_AVX2) || defined(TITUS_DESKTOP)
+    uint64_t b = tt_sum_bound(o->len);
+    if (b && o->kind == INTS && (uint64_t)o->items[0].i + b < 2*b) {
+        N count = o->len - o->len % 4;
+#ifdef TITUS_LLVM_AVX2
+        if (!__builtin_cpu_supports("avx2")) return sum_ints(o);
+        N total = tt_sum_avx2(o->items,count,b);
+#else
+        N total = tt_portable_sum(o->items,count,b);
+#endif
+        /* Reject a speculative sum in its entirety. Replaying in order
+           preserves the first overflow even if later terms cancel it. */
+        if (total != LLONG_MIN) {
+            for (N i = count; i < o->len; ++i) total = add(total,o->items[i].i);
+            return total;
+        }
+    }
+#endif
+    return sum_ints(o);
+}
 N rt_ensure(N b, Obj *msg) {
     if (!b)
         fail(msg->bytes);
@@ -281,8 +308,10 @@ static Obj *file_data(Obj *path, size_t maximum) {
         fail("missing export support: copy selfhost/templates to lib/titus/ports next to bin");
     struct stat st;
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 ||
-        (uint64_t)st.st_size > maximum)
+        (uint64_t)st.st_size > maximum) {
+        if(fd >= 0)close(fd);
         fail("expected readable regular file within size limit");
+    }
     Obj *out = new_obj(TEXT);
     char buf[16384];
     extend_text(out, "", 0);
@@ -290,8 +319,10 @@ static Obj *file_data(Obj *path, size_t maximum) {
         ssize_t got = read(fd, buf, sizeof buf);
         if (got < 0 && errno == EINTR)
             continue;
-        if (got < 0 || out->len + got > (N)maximum)
+        if (got < 0 || out->len + got > (N)maximum) {
+            close(fd);
             fail("read failed");
+        }
         if (!got)
             break;
         extend_text(out, buf, got);
@@ -326,8 +357,10 @@ N r_zSave(Obj *path, Obj *data) {
     if (fd < 0)
         fail("choose a new output file");
     FILE *f = fdopen(fd, "wb");
-    if (!f || fwrite(data->bytes, 1, (size_t)data->len, f) != (size_t)data->len || fflush(f) ||
-        fsync(fd) || fclose(f)) {
+    int failed = !f || fwrite(data->bytes,1,(size_t)data->len,f)!=(size_t)data->len ||
+                 fflush(f) || fsync(fd);
+    if(f){if(fclose(f))failed=1;}else close(fd);
+    if(failed) {
         unlink(path->bytes);
         fail("write failed");
     }
@@ -354,17 +387,6 @@ Obj *r_file_sha256(Obj *path) {
     release(s);
     return result;
 }
-#ifdef TITUS_DESKTOP
-Obj *r_signing_keys(void){unsupported_crypto();return NULL;}
-Obj *r_encryption_keys(void){unsupported_crypto();return NULL;}
-Obj *r_load_signing_keys(Obj *p){unsupported_crypto();return NULL;}
-Obj *r_load_encryption_keys(Obj *p){unsupported_crypto();return NULL;}
-N r_save_key(Obj *p,Obj *key){unsupported_crypto();return 0;}
-Obj *r_sign(Obj *s,Obj *k){unsupported_crypto();return NULL;}
-N r_verify(Obj *s,Obj *v,Obj *k){unsupported_crypto();return 0;}
-Obj *r_encrypt(Obj *s,Obj *k){unsupported_crypto();return NULL;}
-Obj *r_decrypt(Obj *s,Obj *k){unsupported_crypto();return NULL;}
-#else
 static void keys_init(void) {
     if (!key_support) {
         key_support = key_provider();
@@ -392,7 +414,6 @@ Obj *r_sign(Obj *s, Obj *v) { return pq_sign(s, v); }
 N r_verify(Obj *s, Obj *v, Obj *k) { return pq_verify(s, v, k); }
 Obj *r_encrypt(Obj *s, Obj *v) { return pq_encrypt(s, v); }
 Obj *r_decrypt(Obj *s, Obj *v) { return pq_decrypt(s, v); }
-#endif
 Obj *r_pack_text(Obj *v) { return pack_text(v); }
 Obj *r_unpack_text(Obj *v) { return unpack_text(v); }
 #ifndef SQLITE_VERSION
@@ -404,16 +425,32 @@ static int restrict_sql(void *u, int op, const char *a, const char *b, const cha
         return SQLITE_DENY;
     return deny_attach(u, op, a, b, c, d);
 }
+static int wal_confirm(void *flag,int n,char **v,char **names){
+    (void)names;
+    if(n==1 && v[0] && !sqlite3_stricmp(v[0],"wal"))*(int *)flag=1;
+    return 0;
+}
 N r_database(Obj *path) {
-#ifdef TITUS_DESKTOP
-    if(strcmp(path->bytes,":memory:"))fail("desktop preview permits in-memory databases only");
+#ifdef _WIN32
+    if (strcmp(path->bytes,":memory:") && !win_database(path->bytes))
+        fail("expected a local database in a trusted directory");
 #endif
     if (!close_databases && atexit(once_abort))
         fail("cannot register rollback");
     close_databases = sql_cleanup;
+    const char *journal=strcmp(path->bytes,":memory:")?getenv("TITUS_SQLITE_JOURNAL"):NULL;
+    if(journal && strcmp(journal,"wal"))fail("expected TITUS_SQLITE_JOURNAL=wal or unset");
     N db = db_open(path->bytes);
-    if (!db_names[db])
+    if (!db_names[db]) {
+        if(journal){
+            int enabled=0;
+            sqlite3 *con=dbs[db].con;
+            if(sqlite3_exec(con,"PRAGMA synchronous=FULL",NULL,NULL,NULL)!=SQLITE_OK ||
+               sqlite3_exec(con,"PRAGMA journal_mode=WAL",wal_confirm,&enabled,NULL)!=SQLITE_OK ||
+               !enabled)fail("cannot enable durable SQLite WAL");
+        }
         db_names[db] = retain(path);
+    }
     if (sqlite3_set_authorizer(dbs[db].con, restrict_sql, NULL) != SQLITE_OK)
         fail("cannot protect SQL");
     return db;
@@ -529,7 +566,7 @@ Obj *rt_first_o(N db,const char *layout,N line){
     return v;
 }
 N rt_count(N db,const char *layout){return scan_one(db,layout,0,NULL,NULL);}
-static Obj *collect_rows(N db, const char *desc, bool scalar) {
+static Obj *collect_rows(N db, const char *desc, bool scalar, bool columns) {
     Obj *xs = rt_list();
     bool ints[64];
     int n = 0;
@@ -555,8 +592,20 @@ static Obj *collect_rows(N db, const char *desc, bool scalar) {
     }
     if (n != sqlite3_column_count(pending) || (scalar && n != 1))
         fail("SQL result schema changed");
+    if(columns){
+        if(!n || scalar)fail("bad column layout");
+        for(int j=0;j<n;j++){
+            if(!ints[j])fail("expected integer columns");
+            Obj *xsj=rt_list();
+            push_obj(xs,xsj);
+            release(xsj);
+        }
+        xs->kind=COLUMNS;
+    }
     while (more) {
-        if (scalar) {
+        if(columns){
+            for(int j=0;j<n;j++)push_int(xs->items[j].o,col_int(pending,j));
+        }else if (scalar) {
             if (ints[0])
                 push_int(xs, col_int(pending, 0));
             else {
@@ -585,8 +634,9 @@ static Obj *collect_rows(N db, const char *desc, bool scalar) {
     pending = NULL;
     return xs;
 }
-Obj *rt_rows(N db, const char *desc) { return collect_rows(db, desc, false); }
-Obj *rt_column(N db, const char *desc) { return collect_rows(db, desc, true); }
+Obj *rt_rows(N db, const char *desc) { return collect_rows(db, desc, false, false); }
+Obj *rt_column(N db, const char *desc) { return collect_rows(db, desc, true, false); }
+Obj *rt_columns(N db,const char *desc){return collect_rows(db,desc,false,true);}
 static int guard_write;
 void rt_execute(N db) {
     if(guard_write){
@@ -755,11 +805,15 @@ N r_zMkdir(Obj *p) {
         fail("expected a new directory");
     return 1;
 }
-#ifdef TITUS_DESKTOP
-N r_zBuild(Obj *s,Obj *d,N a,N b,N c){fail("C11 toolchain not bundled in desktop preview");return 0;}
-Obj *r_read_base64(Obj *p){fail("Base64 unavailable in desktop preview");return NULL;}
-N r_write_text(Obj *p,Obj *s){return r_zSave(p,s);}
-N r_write_base64(Obj *p,Obj *s){fail("Base64 unavailable in desktop preview");return 0;}
+#ifdef _WIN32
+N r_zBuildIR(Obj *s,Obj *dest){fail("LLVM build requires Linux x86-64");return 0;}
+N r_zBuild(Obj *src, Obj *dest, N a,N b,N c){
+    Obj *kit = r_zAssets();
+    int ok = win_build(kit->bytes,src->bytes,(size_t)src->len,dest->bytes);
+    release(kit);
+    if (!ok) fail("C11 build needs a new path and UCRT64 gcc, OpenSSL, SQLite and zlib");
+    return 1;
+}
 #else
 static char *path_join(const char *a, const char *b) {
     size_t n = strlen(a) + strlen(b) + 2;
@@ -767,7 +821,14 @@ static char *path_join(const char *a, const char *b) {
     snprintf(p, n, "%s/%s", a, b);
     return p;
 }
-N r_zBuild(Obj *source, Obj *dest, N sqlite, N crypto, N compression) {
+static int build_wait(pid_t child) {
+    if(child<=0)return 0;
+    int status=0;
+    pid_t got;
+    do { got=waitpid(child,&status,0); } while(got<0 && errno==EINTR);
+    return got==child && WIFEXITED(status) && WEXITSTATUS(status)==0;
+}
+static N build_files(Obj *source, Obj *dest, N sqlite, N crypto, N compression,int ir) {
     Obj *kit = r_zAssets();
     char *runtime = path_join(kit->bytes, "rt.o");
     char *folder = strdup(dest->bytes);
@@ -784,33 +845,46 @@ N r_zBuild(Obj *source, Obj *dest, N sqlite, N crypto, N compression) {
     char *work = path_join(parent, ".titus-XXXXXX");
     if (!mkdtemp(work))
         fail("cannot create build directory");
-    char *src = path_join(work, "program.c"), *out = path_join(work, "program");
+    char *src = path_join(work, ir?"program.ll":"program.c"), *out = path_join(work, "program");
+    char *object=path_join(work,"program.o");
+    char *helper=path_join(kit->bytes,"llvm-aot");
     int fd = open(src, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
     FILE *stream = fd < 0 ? NULL : fdopen(fd, "wb");
-    int ok = 0, status = 0;
+    int ok = 0;
     if (stream) {
         ok = fwrite(source->bytes, 1, (size_t)source->len, stream) == (size_t)source->len;
         if (fclose(stream) != 0)
             ok = 0;
     } else if (fd >= 0)
         close(fd);
+    if(ok && ir){
+        pid_t worker=fork();
+        if(worker==0){
+            execl(helper,helper,src,object,(char *)NULL);
+            perror("llvm-aot");
+            _exit(127);
+        }
+        ok=build_wait(worker);
+    }
     if (ok) {
         pid_t child = fork();
         if (child == 0) {
-            char *argv[18] = {"cc", "-std=c11", "-O2", "-I", kit->bytes, src, runtime};
+            char *argv[20] = {"cc", "-std=c11", "-O2", "-I", kit->bytes, ir?object:src, runtime};
             int n = 7;
             argv[n++] = "-pthread";
 #ifdef __APPLE__
             argv[n++] = "-Wl,-dead_strip";
             argv[n++] = "-lsqlite3";
-            argv[n++] = "-lcrypto";
+            if (!access("/opt/homebrew/opt/openssl@3/lib/libcrypto.a", R_OK)) {
+                argv[n++] = "/opt/homebrew/opt/openssl@3/lib/libssl.a";
+                argv[n++] = "/opt/homebrew/opt/openssl@3/lib/libcrypto.a";
+            } else { argv[n++] = "-lssl"; argv[n++] = "-lcrypto"; }
             argv[n++] = "-lz";
 #else
             argv[n++] = "-Wl,--gc-sections";
             if (sqlite)
                 argv[n++] = "-l:libsqlite3.so.0";
-            if (crypto)
-                argv[n++] = "-lcrypto";
+            if (crypto) { argv[n++] = "-lssl"; argv[n++] = "-lcrypto"; }
             if (compression || crypto)
                 argv[n++] = "-lz";
 #endif
@@ -821,15 +895,13 @@ N r_zBuild(Obj *source, Obj *dest, N sqlite, N crypto, N compression) {
             perror("cc");
             _exit(127);
         }
-        pid_t got = -1;
-        if (child > 0)
-            do {
-                got = waitpid(child, &status, 0);
-            } while (got < 0 && errno == EINTR);
-        ok = child > 0 && got == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        ok=build_wait(child);
     }
     int installed = ok && link(out, dest->bytes) == 0;
     unlink(src);
+    unlink(object);
+    free(object);
+    free(helper);
     unlink(out);
     rmdir(work);
     free(folder);
@@ -840,11 +912,14 @@ N r_zBuild(Obj *source, Obj *dest, N sqlite, N crypto, N compression) {
     free(parent);
     release(kit);
     if (!ok)
-        fail("C build failed; check cc and the TITUS link kit");
+        fail(ir?"LLVM build failed; check llvm-aot, LLVM 19, cc and the link kit":"C build failed; check cc and the TITUS link kit");
     if (!installed)
         fail("choose a new output file on a writable filesystem");
     return 1;
 }
+N r_zBuildIR(Obj *src,Obj *dest){return build_files(src,dest,1,1,1,1);}
+N r_zBuild(Obj *src,Obj *dest,N sql,N crypto,N zip){return build_files(src,dest,sql,crypto,zip,0);}
+#endif
 
 Obj *r_read_base64(Obj *path) {
     Obj *raw = file_data(path, 16 * 1024 * 1024);
@@ -881,10 +956,10 @@ N r_write_base64(Obj *path, Obj *s) {
     release(raw);
     return result;
 }
-#endif
 Obj *r_zEncoded(Obj *path) { return r_read_base64(path); }
 N r_zDecoded(Obj *path, Obj *s) { return r_write_base64(path, s); }
 
+#include "snapshot.inc"
 #include "link.inc"
 #include "jobs.inc"
 #include "data.inc"

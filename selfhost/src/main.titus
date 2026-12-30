@@ -1,16 +1,19 @@
 # CLI, target selection and project layout are part of the TITUS program.
 function helpText()
-  print "TITUS 0.10.1"
+  print "TITUS 0.15.0"
   print "  titus demo [orders|stock|batch|shop|api|stream|database]"
   print "  titus spec --json     titus check - --json"
   print "  titus [run|check] FILE.titus"
+  print "  titus play     read a local program without file or network grants from stdin"
   print "  titus build FILE.titus [--target TARGET] -o EXECUTABLE"
   print "  titus parallel -j N FILE.titus FILE.titus ..."
-  print "  titus check FILE.titus --json"
-  print "  targets: linux-x86_64 linux-arm64 macos-x86_64 macos-arm64 windows-x86_64 c11"
+  print "  titus check FILE.titus [--against BACKUP.db] [--json]"
+  print "  targets: linux-x86_64 linux-arm64 macos-x86_64 macos-arm64 windows-x86_64 c11 llvm"
   print "  titus emit FILE.titus [-o FILE.c]"
+  print "  titus emit FILE.titus --target llvm [-o FILE.ll]"
+  print "  titus build FILE.titus --target llvm -o APP    Linux x86-64 with LLVM 19"
   print "  titus convert FILE --to titus|python|rust [-o FILE | --project DIR]"
-  print "  Python/Rust --project requires the optional ports directory from the source release."
+  print "  Foreign project exports require separately supplied adapters. No adapters are bundled."
   print "  titus self COMPILER.titus -o SEED.c   (trusted compiler source only)"
   return true
 
@@ -25,7 +28,7 @@ function originOf(path)
 function project(folder, code, target)
   kit = zAssets() + "/ports/"
   if target != "titus"
-    ensure(zLoad(kit + "LICENSE") != "", "install export support with make ports")
+    ensure(zLoad(kit + "LICENSE") != "", "external conversion adapters are missing")
   zMkdir(folder)
   if target == "titus"
     return zSave(folder + "/main.titus", code)
@@ -68,7 +71,7 @@ function buildNative(app, dest)
         if op.data == "database"
           sqlite = true
         else
-          if op.data == "pack_text" or op.data == "unpack_text"
+          if has(" pack_text unpack_text zSafePack zSafeUnpack ", " " + op.data + " ")
             compression = true
           else
             if not has(" read_lines read_text write_text number ", " " + op.data + " ")
@@ -84,11 +87,14 @@ function parallelJobs(args)
   for each i in range(4, len(args))
     path = args[i]
     ensure(ends(path, ".titus"), "expected a TITUS program")
-    program = checkSource(zLoad(path), zFolder(path), false)
+    contents = zLoad(path)
+    program = checkSource(contents, zFolder(path), false)
     for each grant in program.allowed
       ensure(grant == "database :memory:" or zFind(grant, "read ", 0) == 0, "parallel requires read-only inputs and private in-memory databases")
     capabilities(program, zHost())
     append(files, path)
+    if zHost() == "windows-x86_64"
+      append(files, contents)
     append(jobs, program)
   child = zDispatch(files, n)
   if child >= 0
@@ -99,6 +105,24 @@ function command(args)
   if len(args) == 1
     return helpText()
   action = args[1]
+  if action == "play" or action == "--parallel-worker"
+    session = action == "play"
+    folder = "."
+    if session
+      ensure(len(args) == 2, "usage: titus play < example.titus")
+    else
+      ensure(len(args) == 3 and ends(args[2], ".titus"), "expected worker source path")
+      folder = zFolder(args[2])
+    inputSource = zStdin()
+    if session
+      for each sourceLine in scanProgram(inputSource)
+        ensure(wordAt(sourceLine.parts, 0) != "use", "play expects a standalone program")
+    example = checkSource(inputSource, folder, false)
+    for each grant in example.allowed
+      ensure(grant == "database :memory:" or (not session and zFind(grant, "read ", 0) == 0), "permission denied in this execution mode")
+    capabilities(example, zHost())
+    execute(example, example.procs[0], [blank()])
+    return true
   if action == "parallel"
     return parallelJobs(args)
   if action == "spec"
@@ -107,11 +131,16 @@ function command(args)
     return true
   if action == "check" and len(args) == 4 and args[2] == "--json"
     args = [args[0], "check", args[3], "--json"]
-  jsonMode = action == "check" and len(args) == 4 and args[3] == "--json"
+  snapshot = ""
+  if action == "check" and len(args) >= 5 and args[3] == "--against"
+    ensure(len(args) == 5 or (len(args) == 6 and args[5] == "--json"), "usage: titus check FILE.titus --against BACKUP.db [--json]")
+    snapshot = args[4]
+    ensure(snapshot != "", "expected a backup file")
+  jsonMode = action == "check" and ((len(args) == 4 and args[3] == "--json") or (snapshot != "" and len(args) == 6))
   if jsonMode
     zDiagnostic()
   if action == "--version" or action == "-V"
-    print "TITUS 0.10.1"
+    print "TITUS 0.15.0"
     return true
   if action == "--help" or action == "help" or action == "-h"
     return helpText()
@@ -142,14 +171,14 @@ function command(args)
     code = convertSource(src, originOf(path), args[4], base)
     return writeResult(args, 5, code, args[4])
   ensure(originOf(path) == "titus", "expected a TITUS program")
-  app = checkSource(src, base, action == "self")
-  if action == "check" or action == "run"
+  app = checkWithSchema(src, base, action == "self", snapshot)
+  if action != "self"
     capabilities(app, zHost())
   if action == "check"
     if jsonMode
       print "{{""ok"":true,""diagnostics"":[]}}"
       return true
-    ensure(len(args) == 3, "usage: titus check FILE.titus")
+    ensure(len(args) == 3 or snapshot != "", "usage: titus check FILE.titus [--against BACKUP.db]")
     print "OK"
     return true
   if action == "run"
@@ -157,9 +186,14 @@ function command(args)
     execute(app, app.procs[0], [blank()])
     return true
   if action == "emit"
+    if len(args) >= 5 and args[3] == "--target" and args[4] == "llvm"
+      return writeResult(args, 5, generateIR(app), "c")
     return writeResult(args, 3, generate(app), "c")
   if len(args) == 7 and args[3] == "--target" and args[5] == "-o"
     ensure(action == "self" or action == "build", "unexpected target")
+    if args[4] == "llvm"
+      ensure(action == "build" and zHost() == "linux-x86_64", "LLVM build requires the Linux x86-64 application kit")
+      return zBuildIR(generateIR(app), args[6])
     if args[4] == "c11"
       return buildNative(app, args[6])
     return direct(app, args[4], args[6])

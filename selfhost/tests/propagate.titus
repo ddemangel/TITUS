@@ -1,0 +1,89 @@
+function selectOne(xs, at)
+  return xs[at]
+function middle(xs, at)
+  return selectOne(xs, at) + "!"
+function multiply(a)
+  return a * 2
+function inner(a)
+  try
+    ensure(a > 0, "inner failure")
+  catch e
+    ensure(false, "second failure")
+  return a
+function recur(n)
+  if n == 0
+    return multiply(9223372036854775807)
+  return recur(n - 1)
+items = ["first", "second"]
+print middle(items, 0)
+for each round in range(0, 100)
+  try
+    print middle(items, 2)
+  catch issue
+    ensure(len(issue) > 0, "empty message")
+  ensure(middle(items, 1) == "second!", "call after failure")
+try
+  print recur(3)
+catch issue
+  print "recursion recovered"
+try
+  print inner(0)
+catch issue
+  print issue
+try
+  print middle(items, 1)
+catch issue
+  print "wrong"
+print multiply(7)
+
+# Check data-dependent library failures inside and outside a function.
+function checkedTotal(values)
+  return sum(values)
+function decodePacket(packet)
+  return unpack_text(packet)
+function openEnvelope(packet, key)
+  return decrypt(packet, key)
+print checkedTotal([1, 2, 3])
+try
+  print checkedTotal([9223372036854775807, 1, -1])
+catch issue
+  print "intermediate overflow"
+try
+  print sum(range(-5000000000, 5000000000))
+catch issue
+  print "range overflow"
+partial = 10
+try
+  partial = 0
+  for each i in range(9223372036854775804, 9223372036854775807)
+    partial = partial + i
+catch issue
+  print partial
+try
+  print decodePacket("tp1z:00001000:00")
+catch issue
+  print "bad packet"
+keys = encryption_keys()
+other = encryption_keys()
+box = encrypt("stored", keys.public)
+try
+  print encrypt("test", "invalid")
+catch issue
+  print "bad recipient"
+failures = 0
+for each attempt in range(0, 12)
+  try
+    print openEnvelope(box, other.private)
+  catch issue
+    failures = failures + 1
+  try
+    print openEnvelope("invalid", keys.private)
+  catch issue
+    failures = failures + 1
+  try
+    ensure(openEnvelope(box, keys.private) == "stored", "decryption mismatch")
+    ensure(decodePacket(pack_text("ok")) == "ok", "text mismatch")
+  catch issue
+    print "unexpected failure"
+print failures
+print decodePacket(pack_text("done"))

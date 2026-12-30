@@ -363,6 +363,8 @@ function nativeQuery(m, f, op)
     reader = "rt_rows"
     if op.name == "column"
       reader = "rt_column"
+    if op.name == "columns"
+      reader = "rt_columns"
     external(m, reader)
     saveReg(m, f, op.out)
   return true
@@ -383,7 +385,7 @@ function instruction(m, f, op, line)
   a = op.args
   if k == "skip"
     return true
-  if k == "query" or k == "column" or k == "hash" or k == "first" or k == "count"
+  if k == "query" or k == "column" or k == "columns" or k == "hash" or k == "first" or k == "count"
     return nativeQuery(m, f, op)
   if k == "jump"
     return jumpTo(m, op.target, false)
@@ -489,28 +491,68 @@ function instruction(m, f, op, line)
   external(m, service)
   return saveReg(m, f, x)
 
+# Validate both the declared capabilities and the actual lowered resources.
+# A portable binary must obey the policy of its destination host too.
+function filePermission(operation)
+  if operation == "database"
+    return "database"
+  if has(" read_text read_lines read_base64 file_sha256 zSafeRead zSafeLines zSafeBase64 zSafeFileHash ", " " + operation + " ")
+    return "read"
+  if has(" write_text write_base64 zSafeWrite zSafeWrite64 ", " " + operation + " ")
+    return "write"
+  if has(" save_key load_signing_keys load_encryption_keys ", " " + operation + " ")
+    return "key"
+  return ""
+
 function capabilities(app, target)
-  if app.tool or zFind(target, "linux-", 0) == 0 or target == "c11"
-    return true
+  ensure(locate(["linux-x86_64", "linux-arm64", "macos-arm64", "macos-x86_64", "windows-x86_64"], target) >= 0, "unsupported host policy")
+  bindings = [""]
+  client = false
+  server = false
   for each grant in app.allowed
-    if zFind(grant, "database ", 0) == 0
-      ensure(grant == "database :memory:", "desktop preview requires an in-memory database")
+    split = zFind(grant, " ", 0)
+    ensure(split > 0, "invalid permission")
+    scope = zSlice(grant, 0, split)
+    resource = zSlice(grant, split + 1, zSize(grant))
+    if scope == "listen" or scope == "network" or scope == "input"
+      if scope == "input"
+        ensure(resource == "stdin", "invalid input permission")
+      else
+        ensure(zOrigin(resource, scope == "listen"), "permission requires a loopback origin")
+      client = client or scope == "network"
+      server = server or scope == "listen"
+    else
+      ensure(locate(["read", "write", "key", "database"], scope) >= 0, "unknown file permission")
+      memory = scope == "database" and resource == ":memory:"
+      if not memory
+        ensure(not has(resource, ":"), "permission requires an adjacent file without streams")
+        if target == "windows-x86_64"
+          ensure(not ends(resource, ".") and not ends(resource, " ") and zFind(app.base, "//", 0) != 0, "permission requires a local file")
+          stem = zLower(zSplit(resource, ".")[0])
+          ensure(locate(["con", "aux", "prn", "nul", "conin$", "conout$", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"], stem) < 0, "permission denies device names")
+      append(bindings, scope + " " + permission(app, scope, resource))
   for each fun in app.procs
-    for each op in fun.ops
-      if op.name == "builtin"
+    for each index in range(0, len(fun.ops))
+      op = fun.ops[index]
+      if op.name == "builtin" and not app.tool
         zLocation(op.line)
-        ensure(not has(" zSignBatch zCheckBatch zOpenBatch zSealBatch ", " " + op.data + " "), "batch operations require full OpenSSL")
-        if target == "windows-x86_64"
-          ensure(not has(" zGet zStart zListen zStream zMany zWaitAny zAwait zCancel ", " " + op.data + " "), "local HTTP requires POSIX")
-        ensure(not has(" signing_keys encryption_keys load_signing_keys load_encryption_keys save_key sign verify encrypt decrypt read_base64 write_base64 ", " " + op.data + " "), "operation requires the full OpenSSL runtime")
-        if target == "windows-x86_64"
-          ensure(op.data != "pack_text" and op.data != "unpack_text", "Windows preview has no zlib")
-  return true
+        scope = filePermission(op.data)
+        if scope != ""
+          ensure(index > 0 and len(op.args) > 0, "permission requires a literal file")
+          source = fun.ops[index - 1]
+          ensure(source.name == "text" and source.out == op.args[0] and locate(bindings, scope + " " + source.data) > 0, "permission denied for lowered file operation")
+        if has(" zGet zStart zMany zStream ", " " + op.data + " ")
+          ensure(client, "missing network permission")
+        if op.data == "zLine" or op.data == "zLineReply"
+          ensure(locate(app.allowed, "input stdin") >= 0, "missing stdin permission")
+        if op.data == "zListen"
+          ensure(server, "missing listener permission")
+  return len(bindings) > 0
 
 function direct(app, target, dest)
   capabilities(app, target)
   ensure(has(" linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64 ", " " + target + " "), "unknown machine target")
-  m = Machine(target == "linux-arm64" or target == "macos-arm64", target == "windows-x86_64", zBuffer(), [], [], [], [], 0, not app.tool and zFind(target, "linux-", 0) == 0)
+  m = Machine(target == "linux-arm64" or target == "macos-arm64", target == "windows-x86_64", zBuffer(), [], [], [], [], 0, not app.tool)
   for each f in app.procs
     if not app.tool
       for each j in range(0, len(f.ops))

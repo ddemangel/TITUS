@@ -67,12 +67,12 @@ jobs:
           exit 1
 
   release:
-    name: Publish TITUS 0.10.1 and verify Latest
+    name: Publish TITUS 0.15.0 and verify Latest
     needs: [checks, scanning]
     if: >-
       github.repository == 'ddemangel/TITUS' &&
       github.ref == 'refs/heads/main' &&
-      startsWith(github.event.head_commit.message, 'Release TITUS 0.10.1 (')
+      startsWith(github.event.head_commit.message, 'Release TITUS 0.15.0 (')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: titus-native-0.10.1
+          name: titus-native-0.15.0
           path: dist/
       - name: Publish the checked main commit
         shell: bash
@@ -93,15 +93,15 @@ jobs:
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          tag=v0.10.1
+          tag=v0.15.0
           test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test "$(ls -A dist | wc -l)" -eq 7
           (cd dist && sha256sum -c SHA256SUMS)
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api "$repo/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest --title "TITUS 0.10.1" \
-              --notes-file docs/RELEASE_0.10.1.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
+              --latest --title "TITUS 0.15.0" \
+              --notes-file docs/RELEASE_0.15.0.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
           fi
           test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           gh api "$repo/releases/tags/$tag" | jq -e '

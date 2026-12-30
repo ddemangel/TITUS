@@ -338,11 +338,11 @@ function render(reset = true) {
       "This demo runs three scenarios locally in JavaScript and WebAssembly. Download the source to run it with TITUS.",
     ),
     helpText: tr(
-      "Depuis le dossier du projet décompressé, avec Python 3.11 ou plus récent sur macOS ou Linux, lancez ces commandes.",
-      "From the unpacked project on macOS or Linux, use Python 3.11 or later and run these commands.",
+      "Enregistre le programme téléchargé dans le dossier du kit extrait. Depuis ce dossier sous macOS ou Linux, lance la commande suivante.",
+      "Save the downloaded program in the extracted kit. From that folder on macOS or Linux, run this command.",
     ),
     commands:
-      "python3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install .\ntitus examples/" +
+      "./bin/titus run " +
       mode +
       ".titus",
     helpNext: tr(

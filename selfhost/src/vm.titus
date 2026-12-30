@@ -17,6 +17,60 @@ function truth(b)
   return 0
 
 function hostCall(dest, name, args, slots)
+  if name == "zSafeMin"
+    dest.n = zSafeMin(slots[args[0]].obj)
+    return true
+  if name == "zSafeMax"
+    dest.n = zSafeMax(slots[args[0]].obj)
+    return true
+  if name == "zSafeCountEqual"
+    dest.n = zSafeCountEqual(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zSafePutField"
+    dest.obj = zSafePutField(slots[args[0]].obj, zView(slots[args[1]].obj), zView(slots[args[2]].obj))
+    return true
+  if name == "zSafeRemoveField"
+    dest.obj = zSafeRemoveField(slots[args[0]].obj, zView(slots[args[1]].obj))
+    return true
+  if name == "zSafeHasKey"
+    dest.n = truth(zSafeHasKey(slots[args[0]].obj, zView(slots[args[1]].obj)))
+    return true
+  if name == "zSafeKeys"
+    dest.obj = zSafeKeys(slots[args[0]].obj)
+    return true
+  if name == "zSafeDataLen"
+    dest.n = zSafeDataLen(slots[args[0]].obj)
+    return true
+  if name == "zSafeCsv"
+    dest.obj = zSafeCsv(zView(slots[args[0]].obj))
+    return true
+  if name == "zSafeCsvText"
+    dest.obj = zHandle(zSafeCsvText(zView(slots[args[0]].obj)))
+    return true
+  if name == "zSafeRead"
+    dest.obj = zHandle(zSafeRead(zView(slots[args[0]].obj)))
+    return true
+  if name == "zSafeLines"
+    dest.obj = zSafeLines(zView(slots[args[0]].obj))
+    return true
+  if name == "zSafeBase64"
+    dest.obj = zHandle(zSafeBase64(zView(slots[args[0]].obj)))
+    return true
+  if name == "zSafeFileHash"
+    dest.obj = zHandle(zSafeFileHash(zView(slots[args[0]].obj)))
+    return true
+  if name == "zSafeWrite"
+    dest.n = truth(zSafeWrite(zView(slots[args[0]].obj), zView(slots[args[1]].obj)))
+    return true
+  if name == "zSafeWrite64"
+    dest.n = truth(zSafeWrite64(zView(slots[args[0]].obj), zView(slots[args[1]].obj)))
+    return true
+  if name == "zSafeSign"
+    dest.obj = zHandle(zSafeSign(zView(slots[args[0]].obj), slots[args[1]].obj))
+    return true
+  if name == "zSafeVerify"
+    dest.n = truth(zSafeVerify(zView(slots[args[0]].obj), zView(slots[args[1]].obj), zView(slots[args[2]].obj)))
+    return true
   if name == "signing_keys"
     dest.obj = zSignPair()
     return true
@@ -58,6 +112,12 @@ function hostCall(dest, name, args, slots)
     return true
   if name == "zNextHttp"
     dest.obj = zNextHttp(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zLine"
+    dest.obj = zHandle(zLine())
+    return true
+  if name == "zLineReply"
+    dest.n = truth(zLineReply(zView(slots[args[0]].obj)))
     return true
   if name == "zListen"
     dest.obj = zListen(zView(slots[args[0]].obj), slots[args[1]].n)
@@ -113,6 +173,18 @@ function hostCall(dest, name, args, slots)
   if name == "zSafeText"
     dest.obj = zHandle(zSafeText(slots[args[0]].obj))
     return true
+  if name == "zSafeCalc"
+    dest.obj = zSafeCalc(slots[args[0]].obj, slots[args[1]].obj, zView(slots[args[2]].obj))
+    return true
+  if name == "zSafeCmp"
+    dest.n = zSafeCmp(slots[args[0]].obj, slots[args[1]].obj)
+    return true
+  if name == "zSafeBool"
+    dest.n = truth(zSafeBool(slots[args[0]].obj))
+    return true
+  if name == "zSafeNumber"
+    dest.n = zSafeNumber(zView(slots[args[0]].obj))
+    return true
   if name == "zSafeDecimal"
     dest.obj = zSafeDecimal(slots[args[0]].n, slots[args[1]].n)
     return true
@@ -124,6 +196,27 @@ function hostCall(dest, name, args, slots)
     return true
   if name == "zSafeItemO"
     dest.obj = zSafeItemO(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zSafeSum"
+    dest.n = zSafeSum(slots[args[0]].obj)
+    return true
+  if name == "zSafeSeries"
+    dest.n = zSafeSeries(slots[args[0]].n, slots[args[1]].n)
+    return true
+  if name == "zSafeDot"
+    dest.n = zSafeDot(slots[args[0]].obj, slots[args[1]].obj)
+    return true
+  if name == "zSafePrefixDot"
+    dest.n = zSafePrefixDot(slots[args[0]].obj, slots[args[1]].obj)
+    return true
+  if name == "zSafeRowDot"
+    dest.n = zSafeRowDot(slots[args[0]].obj, slots[args[1]].n, slots[args[2]].n)
+    return true
+  if name == "zColumnI"
+    dest.obj = zColumnI(slots[args[0]].obj, slots[args[1]].n)
+    return true
+  if name == "zSafeSquares"
+    dest.n = zSafeSquares(slots[args[0]].obj)
     return true
   if name == "zSafeMath"
     dest.n = zSafeMath(slots[args[0]].n, slots[args[1]].n, zView(slots[args[2]].obj))
@@ -219,6 +312,18 @@ function hostCall(dest, name, args, slots)
     return true
   if name == "number"
     dest.n = zNum(first)
+    return true
+  if name == "zSafePack"
+    dest.obj = zHandle(zSafePack(first))
+    return true
+  if name == "zSafeUnpack"
+    dest.obj = zHandle(zSafeUnpack(first))
+    return true
+  if name == "zSafeEncrypt"
+    dest.obj = zHandle(zSafeEncrypt(first, zView(slots[args[1]].obj)))
+    return true
+  if name == "zSafeDecrypt"
+    dest.obj = zHandle(zSafeDecrypt(first, slots[args[1]].obj))
     return true
   if name == "pack_text"
     dest.obj = zHandle(zPack(first))

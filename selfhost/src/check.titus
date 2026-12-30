@@ -52,7 +52,97 @@ function foldSeries(app, f, pos, first, limit)
   dest = requireType(f, variable(f, a[0]), "number")
   reg(f, kindOf("number"), indexName)
   f.line = body.n
-  step(f, "series", dest, [first, limit], "")
+  if f.guarded
+    # Assign the last valid prefix before jumping to the handler.
+    step(f, "builtin", dest, [first, limit], "zSafeSeries")
+    errorEdge(f)
+  else
+    step(f, "series", dest, [first, limit], "")
+  return true
+
+# A read-only iteration over a typed integer list. Only a fresh induction
+# variable is eligible. Keep the ordinary path for try, mutation and captures.
+function foldList(app, f, pos, seq)
+  line = app.lines[pos]
+  if app.tool or f.guarded or pos == 0 or line.stop != pos + 2 or full(f.regs[seq]) != "*number"
+    return false
+  element = line.parts.words[2]
+  if not identifier(element) or isword(element) or locate(f.names, element) >= 0
+    return false
+  init = app.lines[pos - 1]
+  body = app.lines[pos + 1]
+  a = init.parts.words
+  b = body.parts.words
+  if init.indent != line.indent or init.stop != pos or len(a) != 3 or (len(b) != 5 and len(b) != 7)
+    return false
+  if a[1] != "=" or a[2] != "0" or b[0] != a[0] or b[1] != "=" or b[2] != a[0] or b[3] != "+" or b[4] != element
+    return false
+  if len(b) == 7 and (b[5] != "*" or b[6] != element)
+    return false
+  dest = requireType(f, variable(f, a[0]), "number")
+  reg(f, kindOf("number"), element)
+  f.line = body.n
+  if len(b) == 5
+    step(f, "sum", dest, [seq], "")
+  else
+    value = emitOp(f, "builtin", kindOf("number"), [seq], "zSafeSquares")
+    step(f, "copy", dest, [value], "")
+  return true
+
+# Preserve left-to-right errors. Only read an adjacent zero-initialised
+# reduction with a new loop variable and no effects or exceptional control.
+function foldProducts(app, f, pos, seq)
+  line = app.lines[pos]
+  if app.tool or f.guarded or pos == 0 or line.stop != pos + 2
+    return false
+  w = line.parts.words
+  indexName = w[2]
+  if not identifier(indexName) or isword(indexName) or locate(f.names, indexName) >= 0
+    return false
+  init = app.lines[pos - 1]
+  body = app.lines[pos + 1]
+  a = init.parts.words
+  b = body.parts.words
+  if init.indent != line.indent or init.stop != pos or len(a) != 3 or len(b) < 11
+    return false
+  if a[1] != "=" or a[2] != "0" or b[0] != a[0] or b[1] != "=" or b[2] != a[0] or b[3] != "+"
+    return false
+  if seq < 0
+    # for each i in range(0, len(x)) with t = t + x[i] * y[i]
+    if len(w) != 13 or w[4] != "range" or w[5] != "(" or w[6] != "0" or w[7] != "," or w[8] != "len" or w[9] != "(" or w[11] != ")" or w[12] != ")"
+      return false
+    if len(b) != 13 or b[4] != w[10] or b[5] != "[" or b[6] != indexName or b[7] != "]" or b[8] != "*" or b[10] != "[" or b[11] != indexName or b[12] != "]"
+      return false
+    if locate(f.ready, b[4]) < 0 or locate(f.ready, b[9]) < 0
+      return false
+    x = variable(f, b[4])
+    y = variable(f, b[9])
+    if full(f.regs[x]) != "*number" or full(f.regs[y]) != "*number"
+      return false
+    dest = requireType(f, variable(f, a[0]), "number")
+    reg(f, kindOf("number"), indexName)
+    f.line = body.n
+    value = emitOp(f, "builtin", kindOf("number"), [x,y], "zSafePrefixDot")
+    step(f, "copy", dest, [value], "")
+    return true
+  # for each row in rows with t = t + row.units * row.price
+  if len(b) != 11 or b[4] != indexName or b[5] != "." or b[7] != "*" or b[8] != indexName or b[9] != "."
+    return false
+  if f.regs[seq].name != "list"
+    return false
+  form = shapeOf(app, f.regs[seq].item)
+  if form < 0
+    return false
+  sh = app.shapes[form]
+  left = fieldAt(sh, b[6])
+  right = fieldAt(sh, b[10])
+  if left < 0 or right < 0 or sh.fields[left].kind.name != "number" or sh.fields[right].kind.name != "number"
+    return false
+  target = requireType(f, variable(f, a[0]), "number")
+  reg(f, kindOf(sh.name), indexName)
+  f.line = body.n
+  product = emitOp(f, "builtin", kindOf("number"), [seq,integer(f, left),integer(f, right)], "zSafeRowDot")
+  step(f, "copy", target, [product], "")
   return true
 
 function checkLoop(app, f, pos)
@@ -69,13 +159,15 @@ function checkLoop(app, f, pos)
     ensure(len(node.children) == 3, "expected two range bounds")
     first = requireType(f, lower(app, f, e, node.children[1]), "number")
     limit = requireType(f, lower(app, f, e, node.children[2]), "number")
-    if foldSeries(app, f, pos, first, limit)
+    if foldProducts(app, f, pos, -1) or foldSeries(app, f, pos, first, limit)
       return true
     limit = emitOp(f, "copy", f.regs[limit], [limit], "")
     step(f, "copy", idx, [first], "")
   else
     seq = lower(app, f, e, len(e.nodes) - 1)
     ensure(has(" list stream json ", " " + f.regs[seq].name + " "), "expected an iterable list")
+    if foldProducts(app, f, pos, seq) or foldList(app, f, pos, seq)
+      return true
     seq = emitOp(f, "copy", f.regs[seq], [seq], "")
   before = copyNames(f.ready)
   begin = len(f.ops)
@@ -113,7 +205,11 @@ function simple(app, f, line)
   if line.query != ""
     ensure(size == start + 2, "expected a single database name")
     q = prepareQuery(app, f, line, -1)
+    if f.guarded and q.out < 0
+      emitOp(f, "builtin", kindOf("bool"), [integer(f, 1)], "zGuardWrite")
     append(f.ops, q)
+    if f.guarded and q.out < 0
+      errorEdge(f)
     value = q.out
   else
     ensure(start < size, "missing right hand side")
@@ -209,6 +305,9 @@ function modules(source, base)
   return joined
 
 function checkSource(source, base, tool)
+  return checkWithSchema(source, base, tool, "")
+
+function checkWithSchema(source, base, tool, snapshot)
   app = App(modules(source, base), [], [], [], [], [], tool, base)
   standard(app)
   for each pos in range(0, len(app.lines))
@@ -229,9 +328,11 @@ function checkSource(source, base, tool)
       if head == "type"
         addRecord(app, pos)
       if head == "allow"
-        ensure(len(t.words) == 3 and has(" database key read write listen network ", " " + t.words[1] + " "), "unsupported permission")
+        ensure(len(t.words) == 3 and has(" database key read write listen network input ", " " + t.words[1] + " "), "unsupported permission")
+        if t.words[1] == "input"
+          ensure(plain(t.words[2]) == "stdin", "input permission requires stdin")
         if t.words[1] == "listen" or t.words[1] == "network"
-          ensure(zOrigin(plain(t.words[2]), t.words[1] == "listen"), "expected a local HTTP origin")
+          ensure(zOrigin(plain(t.words[2]), t.words[1] == "listen"), "expected a local HTTP or HTTPS origin")
         append(app.allowed, t.words[1] + " " + plain(t.words[2]))
     if line.query != ""
       q = sqlParts(line.query)
@@ -247,5 +348,13 @@ function checkSource(source, base, tool)
       if fun.name == defline.parts.words[1]
         seen = true
     ensure(seen, "type inference requires a call to " + defline.parts.words[1])
+  if snapshot != ""
+    targets = 0
+    for each grant in app.allowed
+      if zFind(grant, "database ", 0) == 0
+        targets = targets + 1
+        ensure(grant != "database :memory:", "expected a file database for --against")
+    ensure(targets == 1, "expected exactly one database for --against")
+    zAgainst(snapshot)
   zClear()
   return app

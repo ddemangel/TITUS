@@ -26,4 +26,29 @@ runs:
           *) echo 'Unsupported TITUS host' >&2; exit 1 ;;
         esac
         test -f "$TITUS_SOURCE"
-        "$GITHUB_ACTION_PATH/platforms/$cli" check "$TITUS_SOURCE"
+        host=${cli%%/*}
+        root="$GITHUB_ACTION_PATH/platforms/$host"
+        if ! test -f "$root/${cli#*/}"; then
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          url='https://github.com/ddemangel/TITUS/releases/download/v0.15.0'
+          folder="TITUS-0.15.0-$host"
+          archive="$folder.tar.gz"
+          if [[ $host == windows-* ]]; then archive="$folder.zip"; fi
+          (
+            cd "$tmp"
+            curl --fail --location --retry 2 -O "$url/SHA256SUMS" -O "$url/$archive"
+            awk -v file="$archive" '$2==file { print }' SHA256SUMS > expected
+            test "$(wc -l <expected)" -eq 1
+            if command -v sha256sum >/dev/null; then sha256sum -c expected; else shasum -a 256 -c expected; fi
+            if [[ $archive == *.zip ]]; then unzip -q "$archive"; else tar xzf "$archive"; fi
+          )
+          root="$tmp/$folder"
+        fi
+        if [[ $RUNNER_OS == Linux ]] && ! "$root/bin/titus" --version >/dev/null 2>&1; then
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            -v "$root:/kit:ro" -v "$GITHUB_WORKSPACE:/project:ro" -w /project \
+            debian:trixie /kit/bin/titus check "$TITUS_SOURCE"
+        else
+          "$root/${cli#*/}" check "$TITUS_SOURCE"
+        fi

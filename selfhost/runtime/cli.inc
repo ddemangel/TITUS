@@ -9,15 +9,43 @@ Obj *r_zStdin(void){
     return value;
 }
 static int demo_write=-1;
-#if defined(_WIN32)||defined(TITUS_DESKTOP)
-Obj *r_zPrivate(void){fail("requires the Linux demo runtime");return NULL;}
-N r_zForkDemo(void){fail("requires the Linux demo runtime");return 0;}
-Obj *r_zWaitPort(void){return NULL;}
-N r_zEndDemo(void){return 0;}
+#ifdef _WIN32
+extern char *win_demo_home(const char *);
+extern int win_demo_start(void);
+extern int win_demo_port(void);
+extern int win_demo_end(void);
+Obj *r_zPrivate(void){
+    unsigned char bytes[48];char hex[97];
+    if(RAND_bytes(bytes,sizeof bytes)!=1)fail("demo random source unavailable");
+    for(size_t i=0;i<sizeof bytes;i++)snprintf(hex+2*i,3,"%02x",bytes[i]);
+    char *dir=win_demo_home(hex+64);
+    hex[64]=0;
+    int ok=dir&&!_putenv_s("TITUS_KEY_PASSWORD_FILE","")&&!_putenv_s("TITUS_KEY_PASSWORD",hex);
+    OPENSSL_cleanse(bytes,sizeof bytes);OPENSSL_cleanse(hex,sizeof hex);
+    if(!ok)fail("cannot prepare the local demo");
+    return rt_string(dir);
+}
+N r_zForkDemo(void){
+    if(!win_demo_start())fail("cannot start demo server");
+    return 0;
+}
+Obj *r_zWaitPort(void){
+    int port=win_demo_port();
+    if(!port)fail("demo listener unavailable");
+    return to_text(port);
+}
+N r_zEndDemo(void){
+    if(!win_demo_end())fail("demo server failed");
+    return 1;
+}
 #else
 #include <poll.h>
 #include <signal.h>
+#ifdef __APPLE__
+static char demo_home[]="/private/tmp/titus-demo-XXXXXX";
+#else
 static char demo_home[]="/tmp/titus-demo-XXXXXX";
+#endif
 static pid_t demo_owner,demo_child;
 static int demo_read=-1;
 static void remove_demo(void){
@@ -40,7 +68,7 @@ Obj *r_zPrivate(void){
     unsigned char raw[32];char pass[65];
     if(RAND_bytes(raw,sizeof raw)!=1)fail("demo random source unavailable");
     for(int i=0;i<32;i++)snprintf(pass+2*i,3,"%02x",raw[i]);
-    if(setenv("TITUS_KEY_PASSWORD",pass,1))fail("cannot set temporary demo password");
+    if(unsetenv("TITUS_KEY_PASSWORD_FILE") || setenv("TITUS_KEY_PASSWORD",pass,1))fail("cannot set temporary demo password");
     OPENSSL_cleanse(pass,sizeof pass);OPENSSL_cleanse(raw,sizeof raw);
     return rt_string(demo_home);
 }
@@ -68,3 +96,48 @@ N r_zEndDemo(void){
     return 1;
 }
 #endif
+
+/* EOF during an incomplete frame must not create a transaction. */
+Obj *r_zLine(void){
+    Obj *line=rt_string("");
+    char buf[4096];
+    size_t n=0;
+    for(;;){
+        int c=fgetc(stdin);
+        if(c==EOF){
+            if(ferror(stdin)||line->len||n)fail("incomplete input record");
+            return line;
+        }
+        if(c=='\r'){
+            if(fgetc(stdin)!='\n')fail("invalid record separator");
+            c='\n';
+        }
+        if(c=='\n')break;
+        if(!c||line->len+(N)n>=1048576)fail("invalid or oversized record");
+        buf[n++]=(char)c;
+        if(n==sizeof buf){extend_text(line,buf,n);n=0;}
+    }
+    if(n)extend_text(line,buf,n);
+    if(!line->len||!pack_utf8((unsigned char*)line->bytes,line->len))fail("expected a nonempty UTF-8 record");
+    return line;
+}
+N r_zLineReply(Obj *s){
+    if(s->len>1048576||memchr(s->bytes,'\r',s->len)||memchr(s->bytes,'\n',s->len))
+        fail("reply must fit on one line");
+    rt_print(s);
+    if(fflush(stdout))fail("cannot flush reply");
+    return 1;
+}
+Obj *r_zIrBytes(Obj *s){
+    static const char digits[]="0123456789ABCDEF";
+    Obj *out=rt_string("");
+    for(N i=0;i<=s->len;i++){
+        unsigned char c=i<s->len?(unsigned char)s->bytes[i]:0;
+        if(c>=32&&c<=126&&c!='"'&&c!='\\')extend_text(out,s->bytes+i,1);
+        else{
+            char esc[3]={'\\',digits[c>>4],digits[c&15]};
+            extend_text(out,esc,3);
+        }
+    }
+    return out;
+}

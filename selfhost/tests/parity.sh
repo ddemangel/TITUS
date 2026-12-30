@@ -3,7 +3,7 @@
 set -eu
 umask 077
 mode=${1:-direct}
-T=${TITUS_TEST_CLI:-"$PWD/platforms/linux-x86_64/bin/titus"}
+T=${TITUS_TEST_CLI:-"$PWD/selfhost/build/bin/titus"}
 base=$PWD
 d=$(mktemp -d)
 pid=
@@ -19,7 +19,7 @@ build_case(){
     case "$mode" in
       run) : ;;
       direct) PATH=/no-tools "$T" build "$1.titus" -o "$1.exe" ;;
-      c11) "$T" build "$1.titus" --target c11 -o "$1.exe" ;;
+      c11|llvm) "$T" build "$1.titus" --target "$mode" -o "$1.exe" ;;
       arm64) PATH=/no-tools "$T" build "$1.titus" --target linux-arm64 -o "$1.exe" ;;
       *) exit 2 ;;
     esac
@@ -61,6 +61,12 @@ while read -r program previous expected;do
     printf '%s\t%s\t%s\n' "$program" "$mode" "$actual"
 done <selfhost/results/reference07.tsv
 test "$n" = 39
+# The invoice is new. Keep all frozen outputs and check its result separately.
+work="$d/invoice"
+mkdir "$work"
+cp "$base/examples/invoice.titus" "$work/"
+play invoice >"$work/output"
+printf '1480\n' | cmp - "$work/output"
 cd "$d"
 cp "$base/examples/demo.titus" .
 cp "$base/titus/apps/database/"* .
@@ -91,6 +97,8 @@ for app in api shop stream requests;do
         sed -e 's/:8765/:0/g' -e "s/handle, 0)/handle, $count)/" "$handler" >server.titus
     fi
     build_case ./server
+    # Create the readiness file before the parent starts polling it.
+    : >ready
     (
         case "$mode" in
            run) PATH=/no-tools exec "$T" run server.titus ;;
@@ -137,4 +145,4 @@ TITUS
     echo "$mode | $app passed"
     cd ..
 done
-echo "$mode | 39 reference outputs and 7 additional program paths passed"
+echo "$mode | 39 reference outputs and 8 additional program paths passed"

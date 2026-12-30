@@ -1,0 +1,50 @@
+// Exercise the two offline pages without a server or external requests.
+const { chromium } = require("playwright-core")
+const { pathToFileURL } = require("node:url")
+const { resolve } = require("node:path")
+const fs = require("node:fs")
+const assert = require("node:assert/strict")
+async function test(){
+  const browser = await chromium.launch({channel:"chrome",headless:true})
+  const url = file => pathToFileURL(resolve("site",file+".html")).href
+  const page = await browser.newPage({locale:"fr-FR"})
+  const errors = []
+  page.on("pageerror", e => {console.error(e);errors.push(e.message)})
+  page.on("console", msg => {if(msg.type()==="error") console.error(msg.text())})
+  await page.context().setOffline(true)
+  try {
+    await page.goto(url("index"))
+    fs.mkdirSync("web-examples",{recursive:true})
+    for (const kind of ["sign","encrypt","shop"]) {
+      await page.click('[data-tab="'+kind+'"]')
+      await page.click("#go")
+      await page.waitForFunction(()=>document.querySelector("#status").textContent.startsWith("✓"))
+      const value=await page.textContent("#result")
+      if(kind==="sign")assert.match(value,/True[\s\S]+False/)
+      if(kind==="shop")assert.match(value,/0\s*$/)
+      assert(value.length > 10)
+      const download = page.waitForEvent("download")
+      await page.click("#download")
+      await (await download).saveAs("web-examples/"+kind+".titus")
+    }
+    await page.goto(url("shop"))
+    await page.click("#order")
+    await page.click("#retry")
+    await page.click("#edit")
+    await page.waitForSelector("#history .entry.invalid")
+    assert.equal(await page.locator("#history .replay").count(),2)
+    assert.equal(await page.textContent("#sales"),"1")
+    assert.equal(await page.textContent("#books"),"8 en stock")
+    fs.writeFileSync("web-examples/counter.titus",await page.textContent("#code"))
+    await page.click("#reset")
+    await page.click("#pen")
+    await page.click("#plus")
+    await page.click("#order")
+    await page.waitForSelector("#history .entry.applied")
+    assert.equal(await page.textContent("#pens"),"12 en stock")
+    assert.equal(await page.textContent("#total"),"5,40 €")
+    assert.deepEqual(errors,[])
+    console.log("Offline signature, encryption, SQL, retries, rejection and reset passed")
+  }finally{await browser.close()}
+}
+test().catch(error=>{console.error(error);process.exitCode=1})

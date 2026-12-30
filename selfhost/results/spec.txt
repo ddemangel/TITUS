@@ -1,7 +1,0 @@
-function passed
-bound-sql passed
-structured-data passed
-signature passed
-catch passed
-batch passed
-{'ok': False, 'diagnostics': [{'severity': 'error', 'code': 'T200', 'line': 2, 'message': 'expected number, got text', 'hint': 'Check the expected type, arguments and assignments on each path.'}]}
