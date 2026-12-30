@@ -6,38 +6,30 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v6
-        with:
-          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0 browser support and canaries
-          path: reference
-          persist-credentials: false
-      - name: Test the current web sources with the historical browser engine
-        run: |
-          mv reference/playground reference/old-playground
-          mv reference/assets reference/old-assets
-          cp -R playground assets reference/
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           package-manager-cache: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - name: Build the static page and check exported programs
-        working-directory: reference
+      - name: Build and run the offline examples
         run: |
+          set -euo pipefail
           npm ci --prefix playground --ignore-scripts
           npm run build --prefix playground
-          python -m pip install ".[browser]"
-          python -m playwright install --with-deps chromium
-          python tools/browser_canary.py
-          python tools/studio_canary.py
-          python tools/shop_canary.py
+          npm install --prefix "$RUNNER_TEMP/driver" --no-save --ignore-scripts playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/driver/node_modules" node playground/test.cjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: offline-web
+          path: |
+            site/
+            web-examples/
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: reference/site
+          path: site

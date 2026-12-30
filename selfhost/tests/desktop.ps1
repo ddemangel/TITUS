@@ -12,9 +12,9 @@ function Invoke-TitusNative {
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 New-Item $work -ItemType Directory | Out-Null
 try {
-    if ((Invoke-TitusNative --version) -ne 'TITUS 0.10.1') { throw 'Unexpected version' }
+    if ((Invoke-TitusNative --version) -ne 'TITUS 0.15.0') { throw 'Unexpected version' }
     $spec = (Invoke-TitusNative spec --json) | ConvertFrom-Json
-    if ($spec.version -ne '0.10.1') { throw 'Unexpected spec version' }
+    if ($spec.version -ne '0.15.0') { throw 'Unexpected spec version' }
     $check = (Invoke-TitusNative check $src --json) | ConvertFrom-Json
     if ($check.ok -ne $true) { throw 'Stock program failed validation' }
     if ((Invoke-TitusNative demo stock) -ne $expected) { throw 'Demo result mismatch' }
@@ -40,6 +40,16 @@ try {
     $actual = & $program
     if ($LASTEXITCODE -ne 0 -or ($actual -join [Environment]::NewLine) -ne $expectedGuard) { throw 'Guard native result mismatch' }
     Write-Output 'Error recovery and rollback passed on Windows x64'
+    foreach ($kind in @("products", "columns", "receipts", "dynamic", "propagate")) {
+        $test = (Resolve-Path "./selfhost/tests/$kind.titus").Path
+        $reference = (Get-Content -Encoding UTF8 "./selfhost/tests/expected/$kind.txt") -join [Environment]::NewLine
+        if ((Invoke-TitusNative run $test) -ne $reference) { throw "$kind VM output mismatch" }
+        $app = Join-Path $work "$kind.exe"
+        Invoke-TitusNative build $test -o $app
+        $actual = & $app
+        if ($LASTEXITCODE -ne 0 -or ($actual -join [Environment]::NewLine) -ne $reference) { throw "$kind native output mismatch" }
+    }
+    Write-Output 'Numeric columns, dot products and receipts passed on Windows x64'
 } finally {
     Remove-Item -Recurse -Force -LiteralPath $work
 }

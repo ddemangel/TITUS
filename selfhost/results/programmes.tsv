@@ -1,6 +1,7 @@
 source	status	diagnostic
 examples/demo.titus	accepted	{"ok":true,"diagnostics":[]}
 examples/encrypt.titus	accepted	{"ok":true,"diagnostics":[]}
+examples/invoice.titus	accepted	{"ok":true,"diagnostics":[]}
 examples/lists.titus	accepted	{"ok":true,"diagnostics":[]}
 examples/load.titus	accepted	{"ok":true,"diagnostics":[]}
 examples/math.titus	accepted	{"ok":true,"diagnostics":[]}
@@ -26,6 +27,7 @@ titus/apps/budget/main.titus	accepted	{"ok":true,"diagnostics":[]}
 titus/apps/database/import.titus	accepted	{"ok":true,"diagnostics":[]}
 titus/apps/database/list.titus	accepted	{"ok":true,"diagnostics":[]}
 titus/apps/meter/main.titus	accepted	{"ok":true,"diagnostics":[]}
+titus/apps/orders/lines.titus	accepted	{"ok":true,"diagnostics":[]}
 titus/apps/orders/main.titus	accepted	{"ok":true,"diagnostics":[]}
 titus/apps/outbox/before.titus	accepted	{"ok":true,"diagnostics":[]}
 titus/apps/outbox/main.titus	accepted	{"ok":true,"diagnostics":[]}

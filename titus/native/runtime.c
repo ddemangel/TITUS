@@ -55,7 +55,7 @@ CHECKED(sub, __builtin_sub_overflow)
 CHECKED(mul, __builtin_mul_overflow)
 
 /* Reference-counted objects. Record types cannot reference themselves. */
-enum { TEXT, INTS, OBJS, RECORD, PRIVATE_KEY };
+enum { TEXT, INTS, OBJS, RECORD, PRIVATE_KEY, COLUMNS };
 typedef struct Obj Obj;
 typedef union {
     long long i;
@@ -82,7 +82,7 @@ static void *grow(void *p, size_t n) {
 }
 #ifdef TITUS_FLOW
 static TT_LOCAL size_t spare_count,used_slots,slot_capacity;
-static TT_LOCAL Obj *spare[128], **tracked;
+static TT_LOCAL Obj *spare[128], **tracked, *local_tracking[32];
 static void free_spares(void){while(spare_count)free(spare[--spare_count]);}
 #endif
 static Obj *new_obj(int kind) {
@@ -94,9 +94,16 @@ static Obj *new_obj(int kind) {
     *o = (Obj){.refs = 1, .kind = kind};
 #ifdef TITUS_FLOW
     if(guard_active){
+        if(!tracked){tracked=local_tracking;slot_capacity=32;}
         if(used_slots==slot_capacity){
-            slot_capacity=slot_capacity?slot_capacity*2:32;
-            tracked=grow(tracked,slot_capacity*sizeof *tracked);
+            if(slot_capacity>SIZE_MAX/(2*sizeof *tracked))fail("too many guarded objects");
+            size_t next=slot_capacity*2;
+            if(tracked==local_tracking){
+                Obj **heap=grow(NULL,next*sizeof *tracked);
+                memcpy(heap,tracked,used_slots*sizeof *heap);
+                tracked=heap;
+            }else tracked=grow(tracked,next*sizeof *tracked);
+            slot_capacity=next;
         }
         tracked[used_slots++]=o;o->tracker=used_slots;
     }
@@ -115,9 +122,9 @@ static void release(Obj *o) {
     if (o->destroy)
         o->destroy(o->opaque);
     live_objects--;
-    if (o->kind == OBJS || o->kind == RECORD)
+    if (o->kind == OBJS || o->kind == COLUMNS || o->kind == RECORD)
         for (long long i = 0; i < o->len; i++)
-            if (o->kind == OBJS || (o->kind == RECORD && (o->mask >> i & 1)))
+            if (o->kind != RECORD || (o->mask >> i & 1))
                 release(o->items[i].o);
     free(o->bytes);
     free(o->items);
@@ -160,6 +167,7 @@ static Obj *concat(Obj *a, Obj *b) {
 }
 static bool same(Obj *a, Obj *b) { return a->len == b->len && !memcmp(a->bytes, b->bytes, a->len); }
 static long long length(Obj *o) {
+    if (o->kind == COLUMNS) return o->items[0].o->len;
     if (o->kind != TEXT)
         return o->len;
     long long n = 0; /* count characters, not UTF-8 bytes */

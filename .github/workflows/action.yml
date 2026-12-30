@@ -2,7 +2,7 @@ name: TITUS CI
 on:
   push:
     # main.yml runs the full suite. Bot and release branches run it on the PR.
-    branches-ignore: [main, "dependabot/**", "release/0.10.0", "release/0.10.0-bootstrap", "release/0.10.1"]
+    branches-ignore: [main, "dependabot/**", "release/0.15.0"]
     tags: ["**"]
   pull_request:
   workflow_dispatch:
@@ -15,35 +15,104 @@ jobs:
   linux:
     name: Native Linux and self-hosting
     runs-on: ubuntu-24.04
-    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/src" -w /src debian:trixie sh packaging/test-linux.sh linux-x86_64
+      - run: TEST_TITUS="$PWD/bin/titus" node editors/vscode/test.cjs
+      - run: sh deploy/test-container.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kit-linux-x86_64
+          path: linux-x86_64.tar
+          retention-days: 1
+          if-no-files-found: error
+  arm64:
+    name: Linux ARM64 on hardware
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install build and test dependencies
+      - run: docker run --rm -v "$PWD:/src" -w /src debian:trixie sh packaging/test-linux.sh linux-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kit-linux-arm64
+          path: linux-arm64.tar
+          retention-days: 1
+          if-no-files-found: error
+  desktop:
+    name: Stock demo and native build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Use the same macOS generation for both release architectures.
+          - { os: macos-15, target: macos-arm64 }
+          - { os: macos-15-intel, target: macos-x86_64 }
+          - { os: windows-latest, target: windows-x86_64 }
+    env:
+      PLATFORM: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - if: runner.os == 'macOS'
         run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends build-essential file libssl-dev openssl libsqlite3-dev zlib1g-dev ca-certificates
-      - name: Check delivered images, source, interpreter and two compilers
+          set -eu
+          test "macos-$(uname -m)" = "$PLATFORM"
+          sh selfhost/desktop/build.sh
+          sh selfhost/tests/desktop.sh
+          cli="$PWD/platforms/$PLATFORM/bin/titus"
+          export LIBRARY_PATH="$(brew --prefix openssl@3)/lib"
+          TITUS_TEST_CLI="$cli" sh deploy/test-native-tls.sh
+          node selfhost/tests/applications.cjs "$cli"
+          node selfhost/tests/lines.cjs "$cli"
+          node selfhost/tests/shop.cjs "$cli"
+          sh packaging/mac.sh
+          mkdir -p "platforms/$PLATFORM/installers"
+          cp TITUS-*.pkg "platforms/$PLATFORM/installers/"
+          tar -C platforms -cf "$PLATFORM.tar" "$PLATFORM"
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          update: false
+          cache: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-zlib
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
         run: |
-          sha256sum --quiet -c SHA256SUMS
-          make -s -C selfhost build/seed.c
-          cc -std=c11 -Iselfhost/runtime -fsyntax-only -Werror=unused-label selfhost/build/seed.c
-          make distribution
-          make parity
-          sh selfhost/tests/corpus.sh > /tmp/actual.tsv
-          cmp /tmp/actual.tsv selfhost/results/programmes.tsv
-      - name: Bootstrap, install and test in an isolated toolchain
+          sh selfhost/desktop/build.sh
+          echo "$(cygpath -w /ucrt64/bin)" >> "$GITHUB_PATH"
+      - if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          make isolated
-          make test
-          make sanitize
-        env:
-          UBSAN_OPTIONS: halt_on_error=1
-          ASAN_OPTIONS: detect_leaks=1:detect_stack_use_after_return=1
-      - name: Check benchmark outputs without timing thresholds
-        run: bash benchmarks/run.sh smoke
+          $ErrorActionPreference = 'Stop'
+          ./selfhost/tests/desktop.ps1
+          $base='platforms/windows-x86_64'
+          foreach ($script in @('applications','lines','shop')) {
+            node "selfhost/tests/$script.cjs" "$base/bin/titus.exe"
+            if ($LASTEXITCODE -ne 0) { throw "Failed test $script" }
+          }
+          Copy-Item -Recurse packaging,licenses,LICENSE -Destination $base
+          & "$base/packaging/install-windows.ps1" -Destination "$env:RUNNER_TEMP/titus test"
+          tar -C platforms -cf windows-x86_64.tar windows-x86_64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kit-${{ matrix.target }}
+          path: ${{ matrix.target }}.tar
+          retention-days: 1
+          if-no-files-found: error
 
   bootstrap-scan:
     name: CodeQL on generated compiler C
@@ -57,7 +126,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sha256sum --quiet -c SHA256SUMS
+          (cd selfhost && sha256sum --quiet -c seed.sha256)
           make -s -C selfhost build/seed.c
           cli=$(printf '%s\n' "$RUNNER_TOOL_CACHE"/CodeQL/*/x64/codeql/codeql | sort -V | tail -1)
           test -x "$cli"
@@ -128,246 +197,60 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  arm64:
-    name: Linux ARM64 on hardware
-    runs-on: ubuntu-24.04-arm
-    container: debian:trixie
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends zlib1g libzstd1
-          sha256sum --quiet -c SHA256SUMS
-          export TITUS_TEST_CLI="$PWD/platforms/linux-arm64/bin/titus"
-          sh selfhost/tests/desktop.sh
-          PATH=/no-tools "$TITUS_TEST_CLI" self platforms/compiler.titus --target linux-arm64 -o /tmp/rebuilt
-          cmp /tmp/rebuilt "$TITUS_TEST_CLI"
-          sh selfhost/tests/parity.sh run
-          sh selfhost/tests/parity.sh direct
-
-  desktop:
-    name: Stock demo and native build on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        # Apple Silicon runs in the macOS conversion job below.
-        os: [macos-15-intel, windows-latest]
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - if: runner.os == 'macOS'
-        run: |
-          test "$(uname -m)" = x86_64
-          sh selfhost/tests/desktop.sh
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: .\selfhost\tests\desktop.ps1
-
-  examples:
-    name: Documentation, measurements and VS Code integration
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          package-manager-cache: false
-      - run: |
-          node selfhost/tests/docs.cjs
-          TEST_TITUS="$PWD/platforms/linux-x86_64/bin/titus" node editors/vscode/test.cjs
-      - name: Test the Rust template, five examples and a standalone TITUS export
-        env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/rust-target
-        run: |
-          set -euo pipefail
-          for kit in platforms/*/lib/titus/ports; do
-            for file in Cargo.toml Cargo.lock lib.rs src/lib.rs; do
-              cmp "selfhost/templates/$file" "$kit/$file"
-            done
-          done
-          cargo test --locked --manifest-path selfhost/templates/Cargo.toml
-          cargo build --locked --manifest-path examples/quickstart/Cargo.toml --bins
-          for file in examples/quickstart/*.rs; do
-            stem=$(basename "$file" .rs)
-            (cd examples/quickstart && "$CARGO_TARGET_DIR/debug/${stem#*_}") \
-              | cmp - "selfhost/tests/expected/$stem.txt"
-          done
-          out="$RUNNER_TEMP/rust-export"
-          platforms/linux-x86_64/bin/titus convert examples/quickstart/04_orders_with_signature.titus --to rust --project "$out"
-          cargo run --locked --manifest-path "$out/Cargo.toml" \
-            | cmp - selfhost/tests/expected/04_orders_with_signature.txt
-
-  # Historical regression jobs use the exact v0.7.0 sources. The native
-  # release, tests and packaging above and below them use the PR checkout.
-  portable:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install .
-      - name: Interpreter, compiler and SQLite
-        run: |
-          python -m unittest discover -s tests -p test_interpreter.py -v
-          python -m unittest discover -s tests -p test_language.py -v
-          python -m unittest discover -s tests -p test_compiler.py -v
-          titus examples/sign.titus
-          titus examples/encrypt.titus
-          python -m unittest discover -s tests -p test_docs.py -v
-
-  native:
-    runs-on: ubuntu-24.04
-    container: python:3.13-trixie
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
-          persist-credentials: false
-      - name: Install native dependencies
-        run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends gcc g++ libc6-dev libssl-dev libsqlite3-dev zlib1g-dev
-          openssl version
-          python -c "import ssl,sys; sys.exit(0 if ssl.OPENSSL_VERSION_INFO >= (3,5) else 'OpenSSL 3.5+ required')"
-          python -m pip install .
-      - run: python -W error::ResourceWarning -m unittest discover -s tests -v
-      - run: python tools/canary.py --native
-      - run: python tools/once_canary.py
-      - run: python tools/canary.py --direct --bytecode
-      - run: python tools/once_canary.py --direct
-      - run: python tools/once_canary.py --direct --bytecode
-      - run: python tools/check_sql_cache.py
-      - name: Check signed orders on both native backends
-        run: >-
-          titus verify examples/quickstart/04_orders_with_signature.titus
-          --expect examples/quickstart/04_orders_with_signature.txt
-          --engines c11 direct
-      - run: python tools/bootstrap.py
-      - run: python tools/build_core.py
-      - run: python tools/contract.py
-      - run: titus demo compiler
-      - name: Check native memory and undefined behavior
-        env:
-          CFLAGS: -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined
-          UBSAN_OPTIONS: halt_on_error=1
-          ASAN_OPTIONS: detect_leaks=1
-        run: python -m unittest discover -s tests -v
-
-  conversion:
-    name: ${{ matrix.os == 'macos-latest' && 'Apple Silicon (conversion, stock demo and native build)' || format('conversion ({0})', matrix.os) }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
-    env:
-      PYTHONUTF8: "1"
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: python -m pip install .
-      - run: rustup default stable
-      - run: cargo test --release --locked --manifest-path titus/port/Cargo.toml
-      - run: python tools/check_conversion.py
-      - name: Check signed orders in the portable engines
-        run: >-
-          titus verify examples/quickstart/04_orders_with_signature.titus
-          --expect examples/quickstart/04_orders_with_signature.txt
-          --engines bytecode python rust roundtrip
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/build/portable
-      # Use the same Apple Silicon runner, with a separate checkout for the current revision.
-      - name: Check out the current TITUS revision
-        if: runner.os == 'macOS'
-        uses: actions/checkout@v6
-        with:
-          path: native-current
-          persist-credentials: false
-      - name: Stock demo and native build on Apple Silicon
-        if: runner.os == 'macOS'
-        working-directory: native-current
-        run: |
-          test "$(uname -m)" = arm64
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          sh selfhost/tests/desktop.sh
-
-  package:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 37bdf3143d5d3206192b0e7581ffc77064896565  # v0.7.0
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - name: Build and verify distributions
-        run: |
-          python -m pip install ".[dev]"
-          python -m ruff check .
-          python -m ruff format --check .
-          python -m build
-          python -m twine check --strict dist/*
-          python tools/check_package.py
-      - uses: actions/upload-artifact@v7
-        with:
-          name: titus-python
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
+  playground:
+    uses: ./.github/workflows/playground.yml
 
   action:
+    needs: linux
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: kit-linux-x86_64
+      - run: mkdir platforms && tar -C platforms -xf linux-x86_64.tar
       - uses: ./
         with:
           source: examples/shop.titus
 
-  playground:
-    uses: ./.github/workflows/playground.yml
-
   packages:
     name: Native distribution archives
+    needs: [linux, arm64, desktop, playground]
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: bash selfhost/tests/package.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kit-*
+          merge-multiple: true
+          path: kits/
+      - uses: actions/download-artifact@v8
+        with:
+          name: offline-web
+      - name: Assemble tested kits and verify exported web programs
+        run: |
+          set -euo pipefail
+          mkdir platforms
+          for archive in kits/*.tar; do tar -xf "$archive" -C platforms; done
+          sh vendor/get.sh
+          bash packaging/release.sh
+          docker run --rm --network none -v "$PWD:/src:ro" -w /tmp debian:trixie sh -ec '
+            tar xzf /src/dist/TITUS-0.15.0-linux-x86_64.tar.gz
+            cd TITUS-0.15.0-linux-x86_64
+            test "$(bin/titus --version)" = "TITUS 0.15.0"
+            bin/titus demo shop
+            for f in /src/web-examples/*.titus; do bin/titus run "$f" > /tmp/out; test -s /tmp/out; done
+            bin/titus run /src/web-examples/counter.titus > /tmp/out
+            printf "applied\nreplay\nreplay\ninvalid\n8\n15\n1\n1300\n" | diff -u - /tmp/out'
       - uses: actions/upload-artifact@v7
         with:
-          name: titus-native-0.10.1
+          name: titus-native-0.15.0
           path: dist/
           if-no-files-found: error
           retention-days: 7
@@ -377,17 +260,119 @@ jobs:
     needs: packages
     runs-on: ubuntu-24.04
     container: debian:trixie
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: titus-native-0.10.1
+          name: titus-native-0.15.0
       - name: Test the exact source archive that will be published
         run: |
+          set -eu
           sha256sum -c SHA256SUMS
-          tar -xzf TITUS-0.10.1-source.tar.gz
-          cd TITUS-0.10.1-source
-          test ! -e platforms
+          tar -xzf TITUS-0.15.0-source.tar.gz
+          tar -xzf TITUS-0.15.0-linux-x86_64.tar.gz
+          cd TITUS-0.15.0-source
+          test ! -e platforms && test ! -e bin
           apt-get update -qq
-          apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev
+          apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev libzstd-dev libllvm19
           make isolated
+          make -s -j3 LLVM=1 -C selfhost test packed
+          diff -qr selfhost/build/packed/bin ../TITUS-0.15.0-linux-x86_64/bin
+          diff -qr selfhost/build/packed/lib ../TITUS-0.15.0-linux-x86_64/lib
+
+  # Branch protection uses the original four context identifiers. Each now
+  # checks the frozen portable corpus on one current engine, from a release
+  # archive without a checkout. The numbers are stable check IDs only.
+  portable:
+    name: portable (${{ matrix.context }})
+    needs: packages
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {context: "3.11", engine: run}
+          - {context: "3.12", engine: direct}
+          - {context: "3.13", engine: c11}
+          - {context: "3.14", engine: llvm}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.15.0
+      - name: Replay portable language, SQLite, signature and documentation tests via ${{ matrix.engine }}
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -eu
+          sha256sum --quiet -c SHA256SUMS
+          if test "$ENGINE" = c11 || test "$ENGINE" = llvm; then
+            apt-get update -qq
+            apt-get install -y --no-install-recommends build-essential libssl-dev libsqlite3-dev zlib1g-dev libllvm19
+          fi
+          tar -xzf TITUS-0.15.0-linux-x86_64.tar.gz
+          cd TITUS-0.15.0-linux-x86_64
+          export TITUS_TEST_CLI="$PWD/bin/titus"
+          sh selfhost/tests/readme.sh
+          sh selfhost/tests/corpus.sh > /tmp/actual
+          diff -u selfhost/results/programmes.tsv /tmp/actual
+          sh selfhost/tests/parity.sh "$ENGINE" > /tmp/portable
+          tail -1 /tmp/portable | tee -a "$GITHUB_STEP_SUMMARY"
+
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Bootstrap without LLVM and check signed orders on both native backends
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev
+            make -s -j3 -C selfhost LLVM=0 test
+            export TITUS_TEST_CLI="$PWD/selfhost/build/bin/titus"
+            sh selfhost/tests/parallel-shop.sh
+            sh selfhost/tests/reduction.sh
+            sh selfhost/tests/performance.sh
+            source=examples/quickstart/04_orders_with_signature
+            "$TITUS_TEST_CLI" build "$source.titus" -o /tmp/orders
+            "$TITUS_TEST_CLI" build "$source.titus" --target c11 -o /tmp/orders-c
+            for exe in /tmp/orders /tmp/orders-c; do
+              PATH=/no-tools "$exe" > /tmp/out
+              cmp "$source.txt" /tmp/out
+            done'
+
+  package:
+    needs: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.15.0
+      - name: Check archive layout, examples, licenses and compiler sources on all five platforms
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 6
+          for archive in *.tar.gz; do tar -xzf "$archive"; done
+          unzip -q TITUS-0.15.0-windows-x86_64.zip
+          ref=TITUS-0.15.0-source
+          test ! -e "$ref/bin" && test ! -e "$ref/platforms"
+          (cd "$ref/selfhost" && sha256sum -c seed.sha256)
+          for platform in linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64; do
+            root="TITUS-0.15.0-$platform"
+            exe=bin/titus
+            if [[ $platform == windows-* ]]; then exe=bin/titus.exe; else test -x "$root/$exe"; fi
+            test -s "$root/$exe"
+            test -s "$root/lib/titus/$platform-small.kit"
+            test -s "$root/lib/titus/$platform.kit"
+            for f in LICENSE README.md TITUS-Boutique.html TITUS-Demo.html docs/index.html selfhost/seed.c; do
+              cmp "$ref/$f" "$root/$f"
+            done
+            for d in selfhost/src examples titus/apps licenses; do diff -qr "$ref/$d" "$root/$d"; done
+          done
+          if find . -type f \( -iname '*.py' -o -iname '*.pyc' -o -iname '*.rs' -o -iname 'cargo.*' -o -iname '*.pem' -o -iname '*.key' \) | grep .; then exit 1; fi

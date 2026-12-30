@@ -41,7 +41,10 @@ int sqlite3_set_authorizer(sqlite3 *,
 #define SQLITE_TRANSIENT ((void (*)(void *)) - 1)
 #endif
 
+enum { RECEIPT_BEGIN, RECEIPT_CREATE, RECEIPT_FIND, RECEIPT_ADD, RECEIPT_COMMIT, RECEIPT_SLOTS };
 static struct {
+    sqlite3_stmt *receipt[RECEIPT_SLOTS];
+    bool receipt_ready;
     const char *path;
     sqlite3 *con;
 } dbs[16];
@@ -83,6 +86,7 @@ static long long db_open(const char *path) {
     if (sqlite3_busy_timeout(dbs[ndbs].con, 5000) != SQLITE_OK)
         fail("cannot set SQLite lock timeout");
 #endif
+    dbs[ndbs].receipt_ready = false;
     dbs[ndbs].path = path;
     return ndbs++;
 }
@@ -108,8 +112,14 @@ static bool reusable_write(const char *sql) {
 static void db_close_all(void) {
     while (dml_count)
         sqlite3_finalize(dml[--dml_count].stmt);
-    while (ndbs)
-        sqlite3_close(dbs[--ndbs].con);
+    while (ndbs) {
+        --ndbs;
+        for(int i=0;i<RECEIPT_SLOTS;i++){
+            sqlite3_finalize(dbs[ndbs].receipt[i]);
+            dbs[ndbs].receipt[i]=NULL;
+        }
+        sqlite3_close(dbs[ndbs].con);
+    }
 }
 static sqlite3_stmt *sql_prepare(long long db, const char *query) {
     bool cacheable = !once_internal && reusable_write(query);

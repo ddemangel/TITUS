@@ -1,2 +1,0 @@
-{"ok":true,"diagnostics":[]}
-Local application, conversion and CLI passed on linux-x86_64

@@ -2,7 +2,7 @@
   "name":"titus-language",
   "displayName":"TITUS • Local tools",
   "description":"TITUS syntax, snippets, run, verification, native check and build commands.",
-  "version":"0.10.1",
+  "version":"0.15.0",
   "publisher":"ddemangel",
   "license":"MIT",
   "private":true,
@@ -16,6 +16,7 @@
     "grammars":[{"language":"titus","scopeName":"source.titus","path":"./syntax.json"}],
     "snippets":[{"language":"titus","path":"./snippets.json"}],
     "commands":[
+      {"command":"titus.play","title":"TITUS: Play selection or buffer locally"},
       {"command":"titus.run","title":"TITUS: Run file"},
       {"command":"titus.verify","title":"TITUS: Check diagnostics as JSON"},
       {"command":"titus.check","title":"TITUS: Check native subset"},

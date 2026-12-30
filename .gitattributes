@@ -1,19 +1,7 @@
 * text=auto eol=lf
-*.webp binary
-*.wasm binary
-*.kit binary
-*.o binary
-*.exe binary
-platforms/*/bin/titus binary
-platforms/** linguist-vendored=true
-
-# These offline builds embed whole runtimes. Count the editable playground sources.
-/TITUS-Boutique.html linguist-generated -linguist-detectable
-/TITUS-Demo.html linguist-generated -linguist-detectable
-/titus/studio.html linguist-generated -linguist-detectable
-/TITUS-Guide-FR.html linguist-documentation -linguist-detectable
-
-# These fragments are included by the C runtime.
-selfhost/runtime/*.inc linguist-language=C
+*.bin binary
+*.inc linguist-language=C
 selfhost/runtime/*.h linguist-language=C
 selfhost/runtime/services.def linguist-language=C
+selfhost/seed.c linguist-generated=true
+docs/index.html linguist-generated=true

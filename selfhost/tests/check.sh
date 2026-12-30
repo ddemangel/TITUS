@@ -59,16 +59,21 @@ for mode in run build; do
 done
 
 cp "$Q/events.txt" "$D/"
+# Regenerate both syntaxes and verify the exact bytes against 0.10.1 fixtures.
+for f in "$Q"/*.titus; do
+    stem=$(basename "$f" .titus)
+    PATH=/no-tools "$T" convert "$f" --to python > "$D/$stem.py"
+    PATH=/no-tools "$T" convert "$f" --to rust > "$D/$stem.rs"
+done
+for ext in py rs; do (cd "$D"; sha256sum --quiet -c "$E/../exports-$ext.sha256"); done
 for f in "$Q"/*.titus; do
     stem=$(basename "$f" .titus)
     for lang in python rust; do
         if test "$lang" = python; then ext=py; otherext=rs
         else ext=rs; otherext=py; fi
-        PATH=/no-tools "$T" convert "$f" --to "$lang" > "$D/converted"
-        cmp "$Q/$stem.$ext" "$D/converted"
-        PATH=/no-tools "$T" convert "$Q/$stem.$otherext" --to "$lang" > "$D/converted"
-        cmp "$Q/$stem.$ext" "$D/converted"
-        PATH=/no-tools "$T" convert "$Q/$stem.$ext" --to titus > "$D/recovered.titus"
+        PATH=/no-tools "$T" convert "$D/$stem.$otherext" --to "$lang" > "$D/converted"
+        cmp "$D/$stem.$ext" "$D/converted"
+        PATH=/no-tools "$T" convert "$D/$stem.$ext" --to titus > "$D/recovered.titus"
         "$T" "$D/recovered.titus" > "$D/output"
         cmp "$E/$stem.txt" "$D/output"
     done
@@ -143,7 +148,7 @@ grep -q 'once conflict' "$D/stderr"
 cmp "$D/second" "$D/third"
 
 for expr in 'print 1 + "x"' 'print unknown' 'print zArgs()' 'print read_text("data")' \
-    'x = [1, "a"]' 'print signing_keys().private + "x"' 'print 9223372036854775808' \
+    'print sum([1, "a"])' 'print [1, secret("a")]' 'x = [1]\nappend(x, "a")' 'print signing_keys().private + "x"' 'print 9223372036854775808' \
     'allow network "example.com"' 'print database(":memory:")' 'print (4 +' \
     'allow read "../data"\nprint read_text("../data")' 'if false\n  n = 1\nprint n' \
     'function bad(n)\n  return n + "x"\nprint bad(3)' \

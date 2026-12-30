@@ -1,4 +1,4 @@
-# TITUS 0.10.1 security model
+# TITUS 0.15.0 security model
 
 This native release is experimental and has no independent security audit. Use trusted code, test data and disposable keys. Run untrusted workloads outside your normal account and protect the process with operating system controls.
 
@@ -6,9 +6,10 @@ This native release is experimental and has no independent security audit. Use t
 
 - The compiler checks declared capabilities. SQL values use bound parameters. Permissions are application rules and cannot isolate a process from the operating system.
 - Treat the native executables, runtime images, seed and build toolchain as trusted code. Use matching files from one release. SHA-256 checksums detect changed bytes when compared with a trusted reference. Use the privileged `self` mode only with the reviewed compiler source.
-- On Linux, signing and encryption use OpenSSL through the C runtime. Keep private directories and key passwords out of source control. The desktop previews omit the Linux key operations. See [platform differences](platforms/NOTICE.md).
-- HTTP demos only use loopback with temporary keys. They have no production transport security, payment integration or authentication service. Reuse an identical request ID and payload on retry. A cancelled client read may follow a committed server write.
+- Native signing and encryption use OpenSSL through the C runtime. Use separate, protected directories for TLS keys and password files. See [deployment](docs/deploy.md) and [platforms](docs/status.md).
+- HTTP and HTTPS demos only use loopback. Configure the trust roots and check authorized roles before processing requests. There is no payment service. Reuse an identical request ID and payload on retry. A cancelled client read may follow a committed server write.
 - Conversions cover a restricted subset. Inspect generated projects, dependencies and permissions before execution. Separate the [0.7 security model](https://github.com/ddemangel/TITUS/blob/v0.7.0/SECURITY.md) from the current native implementation.
+- A line handler processes requests in one process. Its state survives between messages. The included example uses disposable credentials and overwrites one test row. Do not use it as an order ledger or a user authentication service.
 
 ## Reporting
 

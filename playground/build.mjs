@@ -35,4 +35,4 @@ const html = read("template.html")
   .replace("APP_SCRIPT", () => script);
 mkdirSync("../site", { recursive: true });
 writeFileSync("../site/index.html", html);
-console.log("TITUS offline lab built • " + Buffer.byteLength(html) + " bytes");
+console.log("Offline examples built • " + Buffer.byteLength(html) + " bytes");

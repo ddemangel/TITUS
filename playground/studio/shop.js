@@ -8,7 +8,7 @@ let sku="A5",qty=2,ready=false,busy=false,actions=[];
 const euro=n=>(n/100).toFixed(2).replace(".",",")+" €";
 function code(){
   return model.replace('sku = "A5"', 'sku = "' +sku+'"').replace("quantity = 2","quantity = "+qty)
-    .replace('actions = ["send", "send", "send", "edit"]',"actions = "+JSON.stringify(actions));
+    .replace('actions = ["send", "send", "send", "edit"]',"actions = "+JSON.stringify(actions.length ? actions : ["send"]));
 }
 function draw(){
  const ordered=actions.length>0;
@@ -35,7 +35,7 @@ worker.onmessage=({data})=>{
  if(data.error||data.fatal)return fail(data.error||data.fatal);
  if(data.ready){URL.revokeObjectURL(url);ready=true;$("state").textContent="Moteur local prêt";draw();return;}
  const output=data.out.trim().split("\n"),nums=output.splice(-4).map(Number);
- if(nums.length!==4||!nums.every(Number.isFinite)||output.length!==actions.length||output.some(x=>!Object.hasOwn(labels,x)))return fail("Résultat TITUS inattendu.");
+ if(nums.length!==4||!nums.every(Number.isFinite)||output.length!==actions.length||output.some(x=>!Object.hasOwn(labels,x)))return fail("Résultat inattendu.");
  const [books,pens,sales,total]=nums;
  $("books").textContent=books+" en stock";$("pens").textContent=pens+" en stock";
  $("sales").textContent=sales;$("total").textContent=euro(total);
@@ -50,7 +50,7 @@ worker.onmessage=({data})=>{
  busy=false;draw();
 };
 function send(...next){
- if(!ready||busy)return;actions.push(...next);busy=true;draw();worker.postMessage({code:code()});
+ if(!ready||busy)return;actions.push(...next);busy=true;draw();worker.postMessage({sku,qty,actions});
 }
 $("book").onclick=()=>{sku="A5";draw()};$("pen").onclick=()=>{sku="B2";draw()};
 $("plus").onclick=()=>{qty++;draw()};$("minus").onclick=()=>{qty--;draw()};
@@ -66,4 +66,4 @@ $("copy").onclick=async()=>{
  setTimeout(()=>$("copy").textContent="Copier",1800);
 };
 draw();
-worker.postMessage(RUNTIME_PAYLOAD);
+worker.postMessage({init:true});

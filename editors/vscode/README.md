@@ -1,7 +1,11 @@
-# Extension locale TITUS
+# TITUS Play · VS Code
 
-Ouvrir un dossier de confiance puis une source `.titus`. Cette extension JavaScript s’exécute dans l’hôte VS Code et appelle directement le binaire configuré dans `titus.executable`. Utiliser un chemin absolu et conserver le dossier `lib` de la distribution. Pour un essai depuis les sources, ouvrir ce dossier dans VS Code comme extension en développement.
+## English
 
-Les commandes exécutent, contrôlent ou compilent le document enregistré. La commande **Check diagnostics as JSON** demande `check --json` et montre le résultat dans la tâche. Une compilation vise un nom voisin sans extension sous POSIX ou un fichier `.exe` sous Windows. TITUS refuse d’écraser une sortie existante.
+Open this folder as a local development extension. In a trusted workspace, set `titus.executable` to the absolute path of the CLI. Keep its adjacent distribution intact. Select TITUS in a new buffer. Type `print 0.1 + 0.2`, then use **TITUS: Play selection or buffer locally**. The output panel should show `0.3`. Select a complete program to run only that section. Play reads the current text via standard input, with a five-second timeout and a one MiB output buffer per stream. The ordinary run and build commands operate on saved files.
 
-Le test `node editors/vscode/test.cjs` simule les services de l’éditeur. Définir `TEST_TITUS` avec le chemin absolu du binaire pour lancer également les contrôles et l’exemple de commandes sur Linux. L’éditeur et Node sont facultatifs pour TITUS.
+## Français
+
+Ouvre ce dossier en tant qu’extension locale de développement. Dans un espace de confiance, renseigne le chemin absolu de la commande privée dans `titus.executable`. Conserve la distribution complète. Ouvre un document TITUS, saisis `print 0.1 + 0.2` et lance **TITUS: Play selection or buffer locally**. Le panneau affiche `0.3`. Une sélection complète suffit pour jouer un exemple sans enregistrer le fichier. La commande dispose de cinq secondes et de 1 Mio par flux de sortie. Les commandes ordinaires de lancement et de compilation utilisent les fichiers enregistrés.
+
+`TEST_TITUS="$PWD/bin/titus" node editors/vscode/test.cjs` tests the CLI with a simulated editor host / teste la CLI avec un éditeur simulé.

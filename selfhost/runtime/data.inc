@@ -35,12 +35,13 @@ static void unicode_add(Obj *o,unsigned cp){
 static Obj *json_read_string(Reader *r){
     need(r,'"');
     Obj *s=rt_string("");
-    while(!eat(r,'"')){
+    for(;;){
+        size_t end=json_plain_end(r->s,r->i,r->n);
+        if(end>r->i) extend_text(s,r->s+r->i,end-r->i);
+        r->i=end;
+        if(eat(r,'"'))break;
+        if(!eat(r,'\\'))fail("invalid JSON string");
         int c=peek_c(r);
-        if(c<32)fail("invalid JSON string");
-        ++r->i;
-        if(c!='\\'){byte_add(s,c);continue;}
-        c=peek_c(r);
         if(c<0) fail("invalid JSON escape");
         r->i++;
         if(c=='u'){
@@ -88,7 +89,15 @@ static void json_value(Reader *r,Obj *out,int level,Obj *want,Obj **hit){
     blanks(r);
     int c=peek_c(r);
     if(c=='"'){
-        Obj *s=json_read_string(r); json_quoted(out,s); release(s);
+        /* A complete unescaped string is already in canonical form.
+           Escaped and malformed strings still pass through the decoder. */
+        size_t end=json_plain_end(r->s,r->i+1,r->n);
+        if(end<r->n && r->s[end]=='"'){
+            extend_text(out,r->s+r->i,end+1-r->i);
+            r->i=end+1;
+        }else{
+            Obj *s=json_read_string(r); json_quoted(out,s); release(s);
+        }
     }else if(c=='{'||c=='['){
         ++r->i; byte_add(out,c);blanks(r);
         int end=c=='{'?'}':']';
@@ -134,7 +143,100 @@ static Obj *decode_data(Obj *s,Obj *key){
     return hit;
 }
 Obj *r_zData(Obj *s){return decode_data(s,NULL);}
-Obj *r_zPick(Obj *s,Obj *key){return decode_data(s,key);}
+/* Store offsets in an immutable canonical JSON object. Build the map
+   lazily and publish it only after the entire scan has succeeded. */
+typedef struct { size_t key, value, end; } JsonField;
+typedef struct { N count; JsonField fields[]; } JsonFields;
+static void drop_fields(void *p){free(p);}
+static JsonFields *json_fields(Obj *o){
+    if(o->destroy==drop_fields)return o->opaque;
+    if(o->opaque || o->len<2 || o->bytes[0]!='{')fail("expected JSON object");
+    Reader r={o->bytes,(size_t)o->len,1};
+    Obj *spans=rt_string(""),*scratch=rt_string("");
+    N n=0;
+    if(!eat(&r,'}')){
+        do{
+            if(n>=1024)fail("too many fields");
+            JsonField part={r.i,0,0};
+            Obj *key=json_read_string(&r);
+            release(key);
+            need(&r,':');
+            part.value=r.i;
+            scratch->len=0;
+            json_value(&r,scratch,1,NULL,NULL);
+            part.end=r.i;
+            extend_text(spans,(const char*)&part,sizeof part);
+            ++n;
+        }while(eat(&r,','));
+        need(&r,'}');
+    }
+    if(r.i!=r.n)fail("trailing data after JSON object");
+    JsonFields *map=grow(NULL,sizeof(*map)+(size_t)spans->len);
+    map->count=n;
+    if(n)memcpy(map->fields,spans->bytes,(size_t)spans->len);
+    release(spans);release(scratch);
+    o->opaque=map;o->destroy=drop_fields;
+    return map;
+}
+static N json_find(Obj *o,JsonFields *map,Obj *encoded){
+    for(N i=0;i<map->count;++i){
+        JsonField f=map->fields[i];
+        if(f.value-f.key-1==(size_t)encoded->len &&
+           !memcmp(o->bytes+f.key,encoded->bytes,encoded->len))return i;
+    }
+    return -1;
+}
+Obj *r_zPick(Obj *s,Obj *key){
+    JsonFields *map=json_fields(s);
+    Obj *name=r_zJsonEscape(key);
+    N pos=json_find(s,map,name);
+    release(name);
+    if(pos<0)fail("missing JSON field");
+    JsonField f=map->fields[pos];
+    return text_new(s->bytes+f.value,f.end-f.value);
+}
+static Obj *json_edit(Obj *o,Obj *key,Obj *value){
+    JsonFields *map=json_fields(o);
+    Obj *encoded=r_zJsonEscape(key);
+    N at=json_find(o,map,encoded);
+    if(value && at<0 && map->count>=1024)fail("too many fields");
+    Obj *out=rt_string("{");
+    for(N i=0;i<map->count;++i){
+        if(i==at && !value)continue;
+        if(out->len>1)byte_add(out,',');
+        JsonField f=map->fields[i];
+        if(i==at){
+            extend_text(out,o->bytes+f.key,f.value-f.key);
+            extend_text(out,value->bytes,value->len);
+        }else extend_text(out,o->bytes+f.key,f.end-f.key);
+    }
+    if(at<0 && value){
+        if(out->len>1)byte_add(out,',');
+        extend_text(out,encoded->bytes,encoded->len);byte_add(out,':');
+        extend_text(out,value->bytes,value->len);
+    }
+    byte_add(out,'}');
+    release(encoded);
+    /* Recheck depth and the value contract of json_parse after insertion. */
+    Obj *result=r_zData(out);
+    release(out);
+    return result;
+}
+static Obj *json_keys(Obj *o){
+    JsonFields *map=json_fields(o);
+    Obj *keys=rt_list();
+    for(N i=0;i<map->count;++i){
+        Reader r={o->bytes,(size_t)o->len,map->fields[i].key};
+        Obj *k=json_read_string(&r);push_obj(keys,k);release(k);
+    }
+    return keys;
+}
+static N json_has(Obj *o,Obj *key){
+    JsonFields *map=json_fields(o);
+    Obj *encoded=r_zJsonEscape(key);
+    N pos=json_find(o,map,encoded);
+    release(encoded);return pos>=0;
+}
 Obj *r_zAsText(Obj *s){
     Reader r={s->bytes,(size_t)s->len,0};
     Obj *v=json_read_string(&r);
@@ -294,7 +396,10 @@ Obj *r_zIndex(Obj *source,N idx){
     array_get(source,idx,&item);
     return item;
 }
-N r_zDataLen(Obj *source){return array_get(source,0,NULL);}
+N r_zDataLen(Obj *source){
+    if(source->len && source->bytes[0]=='{')return json_fields(source)->count;
+    return array_get(source,0,NULL);
+}
 Obj *r_zArray(Obj *items){
     Obj *s=rt_string("[");
     for(N i=0;i<items->len;i++){
@@ -364,7 +469,7 @@ Obj *r_zModule(Obj *base,Obj *name){
     Obj *path=rt_string(base->bytes);
     extend_text(path,"/modules",8);
 #ifdef _WIN32
-    fail("modules require POSIX path checks");
+    if(!win_module_dir(path->bytes))fail("expected local modules directory");
 #else
     struct stat info;
     if(lstat(path->bytes,&info)!=0||!S_ISDIR(info.st_mode))fail("expected local modules directory");
@@ -376,4 +481,88 @@ Obj *r_zModule(Obj *base,Obj *name){
     release(path);
     if(raw->len>1048576)fail("module too large");
     return raw;
+}
+
+/* Bounded exact decimal arithmetic. Each cell represents 10^(i-SCALE).
+   The extra carry digit is reserved for intermediate remainders only. */
+enum { SCALE=28, DIGITS=38+SCALE };
+typedef struct { int d[DIGITS+1]; } Fixed;
+static int fixed_read(Fixed *x,Obj *input){
+    Dec v=decimal_view(input);
+    for(N j=0;j<v.n;++j){
+        if(*v.s=='.')++v.s;
+        int digit=*v.s++-'0';
+        if(!digit)continue;
+        N i=SCALE+v.exp-1-j;
+        if(i<0||i>=DIGITS)fail("decimal outside 38 integer and 28 fractional digits");
+        x->d[i]=digit;
+    }
+    return v.sign;
+}
+static int fixed_order(const Fixed *x,const Fixed *y){
+    for(int i=DIGITS;i>=0;i--)if(x->d[i]!=y->d[i])return x->d[i]-y->d[i];
+    return 0;
+}
+static void fixed_sub(Fixed *x,const Fixed *y){
+    int borrow=0;
+    for(int i=0;i<=DIGITS;i++){
+        int n=x->d[i]-y->d[i]-borrow;
+        borrow=n<0;
+        x->d[i]=n+10*borrow;
+    }
+}
+static Obj *decimal_calc(Obj *a,Obj *b,Obj *op){
+    Fixed x={{0}},y={{0}},z={{0}};
+    int sx=fixed_read(&x,a),sy=fixed_read(&y,b),sign=sx*sy;
+    char c=op->bytes[0];
+    if(c=='+'||c=='-'){
+        if(c=='-')sy=-sy;
+        if(sx==sy){
+            int carry=0;
+            for(int i=0;i<DIGITS;i++){
+                int sum=x.d[i]+y.d[i]+carry;
+                z.d[i]=sum%10;carry=sum/10;
+            }
+            if(carry)fail("decimal overflow");
+            sign=sx;
+        }else if(fixed_order(&x,&y)>=0){
+            z=x;fixed_sub(&z,&y);sign=sx;
+        }else{
+            z=y;fixed_sub(&z,&x);sign=sy;
+        }
+    }else if(c=='*'){
+        int p[DIGITS*2]={0};
+        for(int i=0;i<DIGITS;i++)if(x.d[i])
+            for(int j=0;j<DIGITS;j++)p[i+j]+=x.d[i]*y.d[j];
+        for(int i=0;i<2*DIGITS;i++){
+            if(i+1<2*DIGITS)p[i+1]+=p[i]/10;
+            int k=p[i]%10;
+            if(i<SCALE||i>=SCALE+DIGITS){
+                if(k)fail("decimal product exceeds precision");
+            }else z.d[i-SCALE]=k;
+        }
+    }else if(c=='/'){
+        if(!sy)fail("division by zero");
+        Fixed r={{0}},zero={{0}};
+        for(int i=DIGITS+SCALE-1;i>=0;i--){
+            for(int j=DIGITS;j>0;j--)r.d[j]=r.d[j-1];
+            r.d[0]=i>=SCALE?x.d[i-SCALE]:0;
+            int digit=0;
+            while(fixed_order(&r,&y)>=0){fixed_sub(&r,&y);++digit;}
+            if(i<DIGITS)z.d[i]=digit;
+            else if(digit)fail("decimal overflow");
+        }
+        if(fixed_order(&r,&zero))fail("division requires more than 28 decimal places");
+    }else fail("invalid decimal operator");
+    int high=DIGITS-1,low=0;
+    while(high>=0&&!z.d[high])--high;
+    if(high<0)return rt_string("0");
+    while(low<SCALE&&!z.d[low])++low;
+    char text[DIGITS+3];int n=0;
+    if(sign<0)text[n++]='-';
+    for(int i=high>SCALE?high:SCALE;i>=low;i--){
+        if(i==SCALE-1)text[n++]='.';
+        text[n++]=(char)('0'+z.d[i]);
+    }
+    return text_new(text,n);
 }

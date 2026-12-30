@@ -1,11 +1,5 @@
 /* No shared mutable key or SQLite connection. Each block has a single owner.
    All slots retain the input ordering even when operations finish out of order. */
-#ifdef TITUS_DESKTOP
-Obj *r_zSignBatch(Obj *x,Obj *k,N n){unsupported_crypto();return NULL;}
-Obj *r_zCheckBatch(Obj *x,Obj *s,Obj *k,N n){unsupported_crypto();return NULL;}
-Obj *r_zSealBatch(Obj *x,Obj *k,N n){unsupported_crypto();return NULL;}
-Obj *r_zOpenBatch(Obj *x,Obj *k,N n){unsupported_crypto();return NULL;}
-#else
 #include <pthread.h>
 #include <stdatomic.h>
 enum { BSIGN, BCHECK, BSEAL, BOPEN };
@@ -56,7 +50,8 @@ static Obj *batch_run(int op,Obj *xs,Obj *proofs,Obj *key,N n){
         if(proofs)volume+=proofs->items[i].o->len;
         if(volume>256u*1024u*1024u)fail("use smaller batches");
     }
-    if(n>xs->len)n=xs->len;
+    /* A worker takes eight items at a time. Avoid launching idle threads. */
+    if(n>(xs->len+7)/8)n=(xs->len+7)/8;
     if(op==BSEAL||op==BOPEN)prepare_algorithms();
     Obj *out=new_obj(op==BCHECK?INTS:OBJS);
     out->len=out->cap=xs->len;
@@ -67,9 +62,23 @@ static Obj *batch_run(int op,Obj *xs,Obj *proofs,Obj *key,N n){
     for(N i=0;i<n;++i){
         Obj *copy;
         if(op==BSIGN||op==BOPEN){
+            /* The owner waits for all joins. Only the first worker borrows
+               its key. Providers that do not implement dup can still process
+               the entire queue serially, without exporting key material. */
+            EVP_PKEY *original=pq_private(key,op==BSIGN?SIGN_ALG:KEM_ALG);
             copy=new_obj(PRIVATE_KEY);
-            copy->opaque=EVP_PKEY_dup(pq_private(key,op==BSIGN?SIGN_ALG:KEM_ALG));
-            if(!copy->opaque)fail("provider cannot duplicate a key handle");
+            if(!i){
+                if(EVP_PKEY_up_ref(original)!=1)fail("cannot retain key");
+                copy->opaque=original;
+            }else{
+                copy->opaque=EVP_PKEY_dup(original);
+                if(!copy->opaque){
+                    ERR_clear_error();
+                    release(copy);
+                    n=i;
+                    break;
+                }
+            }
             copy->destroy=free_key;
         }else copy=text_new(key->bytes,key->len);
         workers[i]=(Worker){&job,copy,0};
@@ -93,4 +102,3 @@ Obj *r_zSignBatch(Obj *x,Obj *k,N n){return batch_run(BSIGN,x,NULL,k,n);}
 Obj *r_zCheckBatch(Obj *x,Obj *s,Obj *k,N n){return batch_run(BCHECK,x,s,k,n);}
 Obj *r_zSealBatch(Obj *x,Obj *k,N n){return batch_run(BSEAL,x,NULL,k,n);}
 Obj *r_zOpenBatch(Obj *x,Obj *k,N n){return batch_run(BOPEN,x,NULL,k,n);}
-#endif

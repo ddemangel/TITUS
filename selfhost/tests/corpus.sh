@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run from the repository root. Read only the checked-in source files.
 set -eu
-t=${TITUS_TEST_CLI:-"$PWD/platforms/linux-x86_64/bin/titus"}
+t=${TITUS_TEST_CLI:-"$PWD/selfhost/build/bin/titus"}
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 printf 'source\tstatus\tdiagnostic\n'
