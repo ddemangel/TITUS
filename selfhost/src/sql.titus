@@ -84,7 +84,9 @@ function prepareQuery(app, f, line, onceDb)
     ensure(f.regs[val].name == "text" or f.regs[val].name == "number", "bind a number or text")
     append(args, val)
   dest = -1
-  if q.verb != "create"
+  if q.verb == "create"
+    q.statement = line.query
+  else
     cols = [""]
     if q.verb == "select" and len(q.params) == 0 and externalRead(app)
       cols = zSchemaRead(q.statement)

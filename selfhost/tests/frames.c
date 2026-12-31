@@ -1,6 +1,46 @@
 /* Exercise native frame ownership, fallbacks and guard storage in one process. */
 #include "../runtime/rt.c"
 #include <assert.h>
+
+static void reject_unchecked_sql(N db, Obj *query) {
+    if (setjmp(guard_target)) {
+        discard_guard();
+        assert(!pending && strstr(caught,"checked SQL template"));
+        release(r_zError());
+        return;
+    }
+    guard_active = true;
+    r_zStmt(db, query);
+    abort();
+}
+
+static void check_sql_ownership(void) {
+    Obj *create = rt_string("CREATE TABLE items(label TEXT)");
+    Obj *insert = rt_string("INSERT INTO items VALUES (?)");
+    release(r_zSchema(create, 1));
+    release(r_zSchema(insert, 0));
+    r_zClear();
+    Obj *path = rt_string(":memory:");
+    N db = r_database(path);
+    release(path);
+    r_zStmt(db, create);
+    rt_execute(db);
+    release(create);
+    Obj *copy = rt_string(insert->bytes);
+    reject_unchecked_sql(db, copy);
+    release(copy);
+    insert->bytes[0] = 'i';
+    reject_unchecked_sql(db, insert);
+    insert->bytes[0] = 'I';
+    Obj *label = rt_string("l'été ? 東京");
+    r_zStmt(db, insert);
+    rt_bind_o(1, label);
+    rt_execute(db);
+    assert(sqlite3_changes(dbs[db].con) == 1);
+    release(label);
+    release(insert);
+    puts("VM accepts only the original checked SQL template");
+}
 int main(int argc,char **argv){
     rt_start(argc,argv);
     /* Public transport data. Compare every byte, tail and invalid symbol
@@ -61,6 +101,7 @@ int main(int argc,char **argv){
         assert(used_slots==100&&tracked!=local_tracking);
         fail("test rollback");
     }
+    check_sql_ownership();
     rt_close();
     puts("Native frame arena, heap fallback and guarded spill passed");
     return 0;

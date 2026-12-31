@@ -338,6 +338,8 @@ function checkWithSchema(source, base, tool, snapshot)
       q = sqlParts(line.query)
       if q.verb == "create"
         zSchema(q.statement, true)
+        # Keep the exact statement checked during the schema pass.
+        line.query = q.statement
   main = newProc(app, "@entry", 0)
   block(app, main, 0, len(app.lines))
   for each index in app.defs

@@ -418,6 +418,12 @@ Obj *r_pack_text(Obj *v) { return pack_text(v); }
 Obj *r_unpack_text(Obj *v) { return unpack_text(v); }
 #ifndef SQLITE_VERSION
 const char *sqlite3_column_decltype(sqlite3_stmt *, int);
+typedef struct sqlite3_str sqlite3_str;
+sqlite3_str *sqlite3_str_new(sqlite3 *);
+void sqlite3_str_append(sqlite3_str *, const char *, int);
+char *sqlite3_str_finish(sqlite3_str *);
+void sqlite3_free(void *);
+int sqlite3_bind_parameter_count(sqlite3_stmt *);
 #endif
 static int restrict_sql(void *u, int op, const char *a, const char *b, const char *c,
                         const char *d) {
@@ -461,6 +467,68 @@ N r_zClear(void) {
     schema = NULL;
     return 1;
 }
+
+/* sqlParts has removed comments and replaced each TITUS value with a slot.
+   At the compiler/SQLite boundary, admit one source template, with anonymous
+   slots only. Keep the checked copy on the instruction, never in a global
+   table shared by programs. Ordinary text cannot serve as a VM statement. */
+static void drop_sql_template(void *p) { sqlite3_free(p); }
+static bool sql_word(const char *p, const char *word) {
+    int n = (int)strlen(word);
+    return !sqlite3_strnicmp(p, word, n) && !isalnum((unsigned char)p[n]) && p[n] != '_';
+}
+static char *sql_template(Obj *q, N mode, int *slots) {
+    if (!q || q->kind != TEXT || q->opaque || q->destroy || q->len <= 0 ||
+        q->len > INT_MAX || !q->bytes || strlen(q->bytes) != (size_t)q->len)
+        fail("expected SQL source text");
+    const char *spaces = " \t\r\n\f";
+    const char *verb = q->bytes + strspn(q->bytes, spaces);
+    bool create = sql_word(verb, "create"), drop = sql_word(verb, "drop");
+    bool read = sql_word(verb, "select");
+    if (mode < 0 || mode > 2 || create != (mode == 1) || (mode == 2 && !read) ||
+        !(create || drop || read || sql_word(verb, "insert") ||
+          sql_word(verb, "update") || sql_word(verb, "delete")))
+        fail("unexpected SQL operation");
+    if (create || drop) {
+        const char *type = verb + (create ? 6 : 4);
+        if (!sql_word(type + strspn(type, spaces), "table"))
+            fail("expected SQL table declaration");
+    }
+
+    sqlite3_str *out = sqlite3_str_new(schema);
+    const char *part = q->bytes;
+    char quote = 0;
+    *slots = 0;
+    for (const char *p = part; *p; ++p) {
+        if (quote) {
+            if (*p == quote) {
+                if (quote != ']' && p[1] == quote) ++p;
+                else quote = 0;
+            }
+        } else if (strchr("'\"[`", *p)) {
+            quote = *p == '[' ? ']' : *p;
+        } else if (*p == '?') {
+            if (mode || drop || isdigit((unsigned char)p[1])) goto invalid;
+            if (p > part) sqlite3_str_append(out, part, (int)(p - part));
+            sqlite3_str_append(out, "?", 1);
+            ++*slots;
+            part = p + 1;
+        } else if (strchr(";{}$:@", *p) || (*p == '-' && p[1] == '-') ||
+                   (*p == '/' && p[1] == '*')) {
+            goto invalid;
+        }
+    }
+    if (quote) goto invalid;
+    if (*part) sqlite3_str_append(out, part, (int)strlen(part));
+    char *sql = sqlite3_str_finish(out);
+    if (!sql) fail("cannot allocate SQL template");
+    return sql;
+invalid:
+    sqlite3_free(sqlite3_str_finish(out));
+    fail("invalid SQL template or binding");
+    return NULL;
+}
+
 Obj *r_zSchema(Obj *q, N define) {
     if (!schema) {
         if (sqlite3_open_v2(":memory:", &schema, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
@@ -471,30 +539,52 @@ Obj *r_zSchema(Obj *q, N define) {
     }
     const char *tail = NULL;
     sqlite3_stmt *st = NULL;
-    if (sqlite3_prepare_v2(schema, q->bytes, -1, &st, &tail) != SQLITE_OK){
-        if(define==2 && !strncmp(sqlite3_errmsg(schema),"no such table:",14))return rt_list();
+    int slots;
+    char *sql = sql_template(q, define, &slots);
+    if (sqlite3_prepare_v2(schema, sql, -1, &st, &tail) != SQLITE_OK) {
+        /* The compiler still checks the simple projection in lateColumns. */
+        if (define == 2 && !strncmp(sqlite3_errmsg(schema), "no such table:", 14)) {
+            q->opaque = sql;
+            q->destroy = drop_sql_template;
+            return rt_list();
+        }
+        sqlite3_free(sql);
         fail(sqlite3_errmsg(schema));
     }
-    if (!st || !tail || *tail)
-        fail("expected one statement");
-    if (define==1 && sqlite3_step(st) != SQLITE_DONE)
+    if (!st || !tail || *tail || sqlite3_bind_parameter_count(st) != slots) {
+        sqlite3_finalize(st);
+        sqlite3_free(sql);
+        fail("expected one SQL statement with matching bindings");
+    }
+    if (define == 1 && sqlite3_step(st) != SQLITE_DONE) {
+        sqlite3_finalize(st);
+        sqlite3_free(sql);
         fail(sqlite3_errmsg(schema));
+    }
     Obj *cols = rt_list();
     for (int i = 0; i < sqlite3_column_count(st); i++) {
         const char *key = sqlite3_column_name(st, i), *ty = sqlite3_column_decltype(st, i);
-        if (!key || !ty)
-            fail("SQL needs typed columns");
-        bool numeric = !sqlite3_stricmp(ty, "INT") || !sqlite3_stricmp(ty, "INTEGER");
-        if (!numeric && sqlite3_stricmp(ty, "TEXT"))
-            fail("expected INTEGER or TEXT");
+        bool numeric = ty && (!sqlite3_stricmp(ty, "INT") || !sqlite3_stricmp(ty, "INTEGER"));
+        if (!key || !ty || (!numeric && sqlite3_stricmp(ty, "TEXT"))) {
+            const char *reason = !key || !ty ? "SQL needs typed columns" : "expected INTEGER or TEXT";
+            sqlite3_finalize(st);
+            sqlite3_free(sql);
+            release(cols);
+            fail(reason);
+        }
         Obj *a = rt_string(key), *b = rt_string(numeric ? "number" : "text");
         push_obj(cols, a);
         push_obj(cols, b);
         release(a);
         release(b);
     }
-    if (sqlite3_finalize(st) != SQLITE_OK)
+    if (sqlite3_finalize(st) != SQLITE_OK) {
+        sqlite3_free(sql);
+        release(cols);
         fail("SQL finalization failed");
+    }
+    q->opaque = sql;
+    q->destroy = drop_sql_template;
     return cols;
 }
 void rt_stmt(N db, const char *s) {
@@ -728,7 +818,10 @@ Obj *r_zTextHash(Obj *s) { return r_sha256(s); }
 Obj *r_zPack(Obj *s) { return r_pack_text(s); }
 Obj *r_zUnpack(Obj *s) { return r_unpack_text(s); }
 N r_zStmt(N db, Obj *s) {
-    rt_stmt(db, s->bytes);
+    if (!s || s->kind != TEXT || !s->bytes || s->destroy != drop_sql_template || !s->opaque ||
+        (size_t)s->len != strlen(s->opaque) || memcmp(s->opaque, s->bytes, (size_t)s->len))
+        fail("expected a checked SQL template");
+    rt_stmt(db, s->opaque);
     return 1;
 }
 N r_zBindI(N i, N n) {
