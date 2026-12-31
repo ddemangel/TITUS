@@ -10,6 +10,14 @@ export LC_ALL=C
 source_dir="$tmp/$stem-source"
 mkdir "$source_dir"
 git archive HEAD | tar -xf - -C "$source_dir"
+(
+  cd "$source_dir/selfhost"
+  sh prepare-seed.sh
+  mv build/seed.c seed.c
+  rmdir build
+  rm seed.c.in
+  sha256sum -c seed.sha256
+)
 test "$(openssl dgst -sha3-256 -r vendor/sqlite3.c | cut -d' ' -f1)" = 0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156
 cp vendor/sqlite3.c "$source_dir/vendor/"
 cp site/index.html "$source_dir/TITUS-Demo.html"
