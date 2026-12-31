@@ -110,6 +110,12 @@ for each i in range(0, 100)
   hits = db sql
     SELECT id, label FROM events WHERE id = {i}
   ensure(hits[0].id == i and hits[0].label == label, "stale binding")
+label = "l'été ? 東京"
+db sql
+  INSERT INTO events VALUES (101, {label})
+rows = db sql
+  SELECT label FROM events WHERE label = {label} AND 'a'';?' = 'a'';?' /* removed */
+ensure(len(rows) == 1 and rows[0].label == label, "SQL template or binding changed")
 print "passed"
 CASES
 "$T" build "$D/cases.titus" -o "$D/cases"
@@ -152,6 +158,7 @@ for expr in 'print 1 + "x"' 'print unknown' 'print zArgs()' 'print read_text("da
     'allow network "example.com"' 'print database(":memory:")' 'print (4 +' \
     'allow read "../data"\nprint read_text("../data")' 'if false\n  n = 1\nprint n' \
     'function bad(n)\n  return n + "x"\nprint bad(3)' \
+    'allow database ":memory:"\ndb = database(":memory:")\nx = 2\ndb sql\n  CREATE TABLE items(id INTEGER)\ndb sql\n  INSERT INTO items VALUES ({x}1)' \
     'allow database ":memory:"\ndb = database(":memory:")\ndb sql\n  CREATE TABLE x(id INTEGER); DROP TABLE x'; do
     printf '%b\n' "$expr" >"$D/bad.titus"
     reject "$T" check "$D/bad.titus"

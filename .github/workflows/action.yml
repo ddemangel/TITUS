@@ -2,7 +2,7 @@ name: TITUS CI
 on:
   push:
     # main.yml runs the full suite. Bot and release branches run it on the PR.
-    branches-ignore: [main, "dependabot/**", "release/0.15.0", "release/0.15.0-verify"]
+    branches-ignore: [main, "dependabot/**", "release/0.15.0", "release/0.15.0-verify", "release/0.15.0-codeql"]
     tags: ["**"]
   pull_request:
   workflow_dispatch:
@@ -117,33 +117,55 @@ jobs:
   bootstrap-scan:
     name: CodeQL on generated compiler C
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Generate the checked seed and analyze its translation unit
+      - &openssl-headers
+        name: Extract the same OpenSSL headers as the Linux build
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/headers"
+          docker run --rm -v "$RUNNER_TEMP/headers:/out" debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends libssl-dev
+            cp -R /usr/include/openssl /out/
+            cp /usr/include/x86_64-linux-gnu/openssl/*.h /out/openssl/'
+      - name: Analyze the generated compiler and its runtime together
         shell: bash
         run: |
           set -euo pipefail
-          (cd selfhost && sha256sum --quiet -c seed.sha256)
           make -s -C selfhost build/seed.c
+          (cd selfhost/build && sha256sum --quiet -c ../seed.sha256)
           cli=$(printf '%s\n' "$RUNNER_TOOL_CACHE"/CodeQL/*/x64/codeql/codeql | sort -V | tail -1)
           test -x "$cli"
           "$cli" version
           db="$RUNNER_TEMP/seed-db"
           "$cli" database create "$db" --language=cpp \
-            --command="cc -std=c11 -Iselfhost/runtime -c selfhost/build/seed.c -o selfhost/build/seed.o"
+            --command="cc -std=c11 -I$RUNNER_TEMP/headers -Iselfhost/runtime -Ititus/native -c selfhost/build/seed.c selfhost/runtime/rt.c"
           unzip -Z1 "$db/src.zip" > "$RUNNER_TEMP/seed-sources"
-          grep -F 'selfhost/build/seed.c' "$RUNNER_TEMP/seed-sources"
-          "$cli" database analyze "$db" codeql/cpp-queries --threads=2 \
-            --format=sarif-latest --output="$RUNNER_TEMP/seed.sarif"
+          for file in selfhost/build/seed.c selfhost/runtime/rt.c titus/native/crypto.c titus/native/sql.c; do
+            grep -F "$file" "$RUNNER_TEMP/seed-sources"
+          done
+          # Keep 2 GiB for the host. Release the query evaluator before
+          # exporting paths so the two JVMs never compete for memory.
+          ram=$(awk '/^MemTotal:/ {print int($2 / 1024) - 2048}' /proc/meminfo)
+          test "$ram" -ge 2048
+          echo "CodeQL evaluator budget is $ram MiB"
+          "$cli" database run-queries --ram="$ram" --threads=4 "$db" codeql/cpp-queries
+          "$cli" database interpret-results "-J-Xmx${ram}m" --threads=2 \
+            --format=sarif-latest --output="$RUNNER_TEMP/seed.sarif" "$db" codeql/cpp-queries
           # The repository's default scan owns the code scanning dashboard.
           # This second analysis gates the generated code directly in CI.
           jq -e '(.runs | length) > 0 and all(.runs[];
-            (.tool.driver.name == "CodeQL") and (.results | length) == 0)' "$RUNNER_TEMP/seed.sarif"
-          echo "Generated compiler C passed the CodeQL C/C++ suite." >> "$GITHUB_STEP_SUMMARY"
+            .tool.driver.name == "CodeQL" and
+            any(.tool.driver.rules[]; .id == "cpp/using-expired-stack-address") and
+            any(.tool.driver.rules[]; .id == "cpp/sql-injection") and
+            (.results | type == "array" and length == 0))' "$RUNNER_TEMP/seed.sarif"
+          echo "Generated compiler and runtime passed the CodeQL C/C++ suite together." >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the generated-code analysis report
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: titus-compiler-analysis
@@ -159,15 +181,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Extract the same OpenSSL headers as the Linux build
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/headers"
-          docker run --rm -v "$RUNNER_TEMP/headers:/out" debian:trixie sh -ec '
-            apt-get update -qq
-            apt-get install -y --no-install-recommends libssl-dev
-            cp -R /usr/include/openssl /out/
-            cp /usr/include/x86_64-linux-gnu/openssl/*.h /out/openssl/'
+      - *openssl-headers
       - name: Analyze the active guard, database and worker paths
         run: |
           set -euo pipefail
@@ -345,11 +359,20 @@ jobs:
               cmp "$source.txt" /tmp/out
             done'
 
+  # This is a required branch check. Report failures explicitly even when
+  # an upstream job was skipped, so a failed scan cannot silently skip it.
   package:
-    needs: packages
+    needs: [packages, source, bootstrap-scan, runtime-scan]
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
+      - name: Require all archives, reproducible source and both CodeQL reports
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: |
+          echo "Required job results $RESULTS"
+          test "$RESULTS" = success,success,success,success
       - uses: actions/download-artifact@v8
         with:
           name: titus-native-0.15.0
@@ -373,6 +396,6 @@ jobs:
             for f in LICENSE README.md TITUS-Boutique.html TITUS-Demo.html docs/index.html selfhost/seed.c; do
               cmp "$ref/$f" "$root/$f"
             done
-            for d in selfhost/src examples titus/apps licenses; do diff -qr "$ref/$d" "$root/$d"; done
+            for d in selfhost/src examples titus/apps licenses bench; do diff -qr "$ref/$d" "$root/$d"; done
           done
           if find . -type f \( -iname '*.py' -o -iname '*.pyc' -o -iname '*.rs' -o -iname 'cargo.*' -o -iname '*.pem' -o -iname '*.key' \) | grep .; then exit 1; fi

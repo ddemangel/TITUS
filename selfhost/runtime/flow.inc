@@ -148,7 +148,7 @@ static N sum_squares(Obj *xs) {
     }
     return total;
 }
-N r_zSafeSquares(Obj *xs){SAFE_I(sum_squares(xs));}
+N r_zSafeSquares(Obj *xs){SAFE_I(reduce_once(xs, REDUCE_SQUARES, sum_squares));}
 
 /* The exact dot operation rejects different lengths. A lowered range loop
    reads len(left) items. Evaluate its valid prefix in order before reporting

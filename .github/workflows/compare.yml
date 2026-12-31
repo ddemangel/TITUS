@@ -1,0 +1,38 @@
+name: TITUS comparison
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "bench/compare.sh"
+      - ".github/workflows/compare.yml"
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: Compare checked outputs and report medians
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build all programs on one Linux x86-64 runner
+        run: |
+          set -eu
+          apt-get update -qq
+          apt-get install -y --no-install-recommends build-essential libssl-dev libsqlite3-dev zlib1g-dev libllvm19 python3 rustc cargo librust-rusqlite-dev
+          grep -m1 'model name' /proc/cpuinfo
+          make -s -j3 -C selfhost LLVM=1 verify
+      - name: Check every output, time separate processes and count source lines
+        run: |
+          set -eu
+          TITUS_TEST_CLI="$PWD/selfhost/build/bin/titus" sh bench/compare.sh > comparison.tsv
+          test "$(wc -l <comparison.tsv)" -eq 280
+          cat comparison.tsv
+      - uses: actions/upload-artifact@v7
+        with:
+          name: comparison
+          path: comparison.tsv
+          if-no-files-found: error
+          retention-days: 30

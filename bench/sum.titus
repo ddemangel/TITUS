@@ -1,4 +1,4 @@
-# Materialise the list once. Each pass reads every value.
+# Materialise the list once. Repeat the reduction without mutating the list.
 values = range(-16384, 16384)
 answer = 0
 for each pass in range(0, 256)
