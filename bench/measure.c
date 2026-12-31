@@ -57,11 +57,12 @@ static int64_t run(const char *path, const char *expected) {
     return elapsed;
 }
 int main(int argc, char **argv) {
-    const char *cases[] = {"numeric", "wide", "orders", "find","shop","dot","range","columns","frames","sum","cache"};
+    const char *cases[] = {"numeric", "wide", "orders", "find","shop","dot","range","columns","frames","sum","cache","energy"};
     const char *values[] = {"750599939293184\n", "27418815847464960\n",
                              "REFUS | 42 | 20 carnets\n1\n42 | 2 carnets\n", "32500000\n",
                              "5000\n5000\n0\n5000\n6500000\n","375282789777408\n","-2097152\n",
-                             "9245122560\n","140000700000\n","-4194304\n","32500000\n"};
+                             "9245122560\n","140000700000\n","-4194304\n","32500000\n","83333333333500000\n"};
+    _Static_assert(sizeof cases == sizeof values, "each benchmark needs an expected output");
     if (argc < 3 || argc > 9) return 2;
     const char *seed = getenv("TITUS_BENCH_SEED");
     if (seed) {
@@ -74,8 +75,12 @@ int main(int argc, char **argv) {
     int count = argc-1;
     puts("case\ttrial\tposition\tbuild\telapsed_ns");
     const char *only=getenv("TITUS_BENCH_CASE");
+    int matched = 0;
     for (size_t c=0; c<sizeof cases/sizeof *cases; ++c) {
+        /* The separate million-item probe is opt-in. Keep run.sh's suite and seed order. */
+        if (!only && !strcmp(cases[c], "energy")) continue;
         if(only&&strcmp(only,cases[c]))continue;
+        matched = 1;
         for (int t=-1; t<=31; ++t) {
             int order[8];
             for (int i=0; i<count; ++i) order[i]=i+1;
@@ -93,5 +98,5 @@ int main(int argc, char **argv) {
             fflush(stdout);
         }
     }
-    return ferror(stdout) != 0;
+    return !matched || ferror(stdout) != 0;
 }

@@ -24,10 +24,7 @@ fn main() {
     println!("{total}");
 }
 END
-cat > "$d/energy.titus" <<'END'
-samples = range(-500000, 500000)
-print sum_squares(samples)
-END
+cp bench/energy.titus "$d/energy.titus"
 cat > "$d/energy.py" <<'END'
 samples = list(range(-500000, 500000))
 print(sum(x * x for x in samples))

@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "bench/compare.sh"
+      - "bench/replay.sh"
+      - "bench/energy.titus"
+      - "bench/measure.c"
       - ".github/workflows/compare.yml"
 permissions:
   contents: read
@@ -34,5 +37,90 @@ jobs:
         with:
           name: comparison
           path: comparison.tsv
+          if-no-files-found: error
+          retention-days: 30
+  replay:
+    name: Replay 0.14 and the single-pass probe on one host
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: ddemangel/TITUS-lab
+          ref: ffb57c9769ede84b1ee73b08d0228d04c5008bc0
+          path: baseline
+          persist-credentials: false
+      - name: Build both versions with the same compiler, libraries and flags
+        run: |
+          set -eu
+          grep -m1 'model name' /proc/cpuinfo
+          docker run --rm -v "$PWD:/src" -w /src debian:trixie sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends build-essential libssl-dev openssl libsqlite3-dev zlib1g-dev libzstd-dev libllvm19 ca-certificates curl unzip git
+            git config --global --add safe.directory /src/baseline
+            sh vendor/get.sh
+            cp vendor/sqlite3.c baseline/vendor/
+            for project in baseline .; do
+              make -s -j3 -C "$project/selfhost" LLVM=1 packed
+              sha256sum "$project"/selfhost/build/packed/lib/titus/*kit
+            done
+            sh bench/replay.sh baseline energy > energy.tsv
+          '
+      - name: Check both versions against the original Python and Rust programs
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install --only-binary=:all: cryptography==50.0.0
+          python --version
+          rustc --version --verbose
+          sh bench/replay.sh baseline repeated > repeated.tsv
+          test "$(wc -l <energy.tsv)" -eq 125
+          test "$(wc -l <repeated.tsv)" -eq 745
+          cat repeated.tsv > replay.tsv
+          tail -n +2 energy.tsv >> replay.tsv
+          cat replay.tsv
+      - name: Validate every round and display medians
+        shell: python
+        run: |
+          import csv, os, statistics
+          from collections import defaultdict
+
+          variants = {
+              "numeric": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "wide": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "dot": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "sum": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "orders": ["previous", "current", "Python", "Rust"],
+              "energy": ["previous", "current", "previous_system", "current_system"],
+          }
+          rounds = defaultdict(dict)
+          with open("replay.tsv") as data:
+              for row in csv.DictReader(data, delimiter="\t"):
+                  name, trial = row["case"], int(row["trial"])
+                  run = rounds[name, trial]
+                  key = row["build"]
+                  if key not in variants[name] or key in run or int(row["position"]) != len(run) + 1:
+                      raise SystemExit(f"Invalid record {row}")
+                  run[key] = int(row["elapsed_ns"])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print("### 31 launches per variant · median milliseconds", file=out)
+              print("| Case | Build | Median (ms) |\n|---|---|---:|", file=out)
+              for name, keys in variants.items():
+                  for key in keys:
+                      times = [rounds[name, trial][key] for trial in range(1, 32)]
+                      if min(times) <= 0:
+                          raise SystemExit(f"Invalid duration for {name} {key}")
+                      print(f"| {name} | {key} | {statistics.median(times)/1e6:.3f} |", file=out)
+              print("\nPrevious = 0.14.0-dev. Current = checked-out source. "
+                    "Rust on/off refers to overflow checks. Orders use Cargo release. "
+                    "Only energy compares distribution and system kits.", file=out)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: replay
+          path: replay.tsv
           if-no-files-found: error
           retention-days: 30
