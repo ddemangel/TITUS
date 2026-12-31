@@ -1,5 +1,89 @@
 # TITUS 0.15.0 · Experiments / Expériences
 
+## TITUS, Python, Rust · 31 December 2026 / 31 décembre 2026
+
+[GitHub Actions](https://github.com/ddemangel/TITUS/actions/runs/52930147851) · [Programs / Programmes](compare.sh) · [279 samples / mesures](comparison-015.tsv) · [README](../README.md)
+
+Each cell is **median ms / nonblank lines**. Chaque case indique **la médiane en ms / le nombre de lignes non vides**.
+
+| Case / Essai | TITUS | CPython | Rust | Output / Sortie |
+|---|---:|---:|---:|---:|
+| `cart` · basket / panier | 1.411 / 3 | 7.739 / 3 | 0.471 / 6 | 1480 |
+| `energy` · sum of squares / somme des carrés | 4.627 / 2 | 59.892 / 2 | 3.210 / 5 | 83333333333500000 |
+| `find` · indexed reads / lectures par clé | 18.301 / 13 | 58.269 / 12 | 13.906 / 14 | 32500000 |
+
+**English.** All programs ran on one GitHub Linux x86-64 runner, Intel Xeon 6975P-C, Debian 13 container. TITUS 0.15.0 [fdf7e364](https://github.com/ddemangel/TITUS/commit/fdf7e364252d16275bcc757438005c3d490c7b51) used the direct compiler with the LLVM-enabled runtime. The other programs used CPython 3.13.5 and Rust 1.85.1, with optimized builds and overflow checks enabled. All three used system SQLite 3.46.1. Rust used rusqlite 0.29.0. TITUS and CPython reuse statements automatically. Rust prepares the query once.
+
+All three versions of `energy` construct a list or vector of one million values from −500,000 through 499,999. Each computes the sum once. The lookup creates the same in-memory table and reads a single price 50,000 times using a bound ID. These programs make different tradeoffs. Rust can optimize the constant basket at compile time. Python uses arbitrary-precision integers. The TITUS binary and the Python interpreter have startup costs that matter for small examples.
+
+The [script](compare.sh) shuffles order with seed 1500, discards two warm-ups and times 31 fresh processes per language, per case. Time includes launching the process, reading stdout and waiting for exit. Compilation is excluded. It checks every output byte and exit code. Counts include imports, declarations, braces and the program entry point. Empty lines, build files and the timing script are excluded. Formatting changes the count. No speed threshold is used for correctness.
+
+**Français.** Un seul hôte GitHub Linux x86-64, Xeon 6975P-C, exécute les programmes dans un conteneur Debian 13. TITUS 0.15.0 utilise la compilation directe avec le moteur construit avec LLVM. Les deux autres versions utilisent CPython 3.13.5 et Rust 1.85.1 optimisé avec vérification des dépassements. Les trois programmes SQL utilisent la même bibliothèque système SQLite 3.46.1. TITUS et CPython réutilisent automatiquement la requête. Rust la prépare une fois avec rusqlite 0.29.0.
+
+Le test `energy` construit une liste ou un vecteur d’un million d’entiers de −500 000 à 499 999 et calcule une seule somme de carrés. Le test `find` initialise la même table en mémoire et lit 50 000 fois le prix par identifiant lié. Rust peut optimiser les constantes du panier pendant la compilation. Les entiers de Python ont une précision arbitraire. Le démarrage de l’exécutable TITUS ou de l’interpréteur Python pèse dans les petits essais.
+
+Le [script](compare.sh) permute l’ordre des programmes avec la graine 1500. Après deux tours de chauffe, il lance 31 processus neufs par langage et par essai. La mesure inclut le lancement, la lecture de la sortie et la fin du processus. Chaque code de retour et chaque octet sont contrôlés. La compilation est exclue. Les lignes incluent imports, déclarations, accolades et point d’entrée. Le comptage exclut lignes vides, fichiers de construction et chronométrage. La mise en forme influe sur le total. La réussite du test dépend de la sortie attendue.
+
+### Reproduce / Reproduire
+
+From a clean source checkout on Debian 13 x86-64, install the packages listed in the [comparison workflow](https://github.com/ddemangel/TITUS/blob/main/.github/workflows/compare.yml). Cargo uses Debian's local registry in offline mode. Generated comparison sources are temporary. Running TITUS applications requires neither toolchain.
+
+Depuis les sources sous Debian 13 x86-64, installe les paquets du [comparatif](https://github.com/ddemangel/TITUS/blob/main/.github/workflows/compare.yml). Cargo utilise le registre local Debian hors ligne. Les exemples Python et Rust sont produits dans un dossier temporaire. TITUS fonctionne sans leurs outils.
+
+```sh
+make -s -j3 -C selfhost LLVM=1 verify
+TITUS_TEST_CLI="$PWD/selfhost/build/bin/titus" sh bench/compare.sh >comparison.tsv
+```
+
+## Runtime comparison / Comparaison des moteurs
+
+[Paired data / Données appariées](runtime-015.tsv) · [Driver / Pilote](measure.c) · [Old / Avant](https://github.com/ddemangel/TITUS/commit/5d84b1065c1fc633e3254f98c892cc5f693d8f70) · [New / Après](https://github.com/ddemangel/TITUS/commit/fdf7e364252d16275bcc757438005c3d490c7b51)
+
+| Case / Essai | Before / Avant (ms) | After / Après (ms) | Lower time after / Plus rapide après |
+|---|---:|---:|---:|
+| `numeric` | 6.326 | 4.154 | 164/186 |
+| `wide` | 7.018 | 4.534 | 167/186 |
+| `orders` | 10.410 | 10.449 | 97/186 |
+| `find` | 40.775 | 39.527 | 112/186 |
+| `shop` | 86.542 | 87.279 | 99/186 |
+| `dot` | 5.719 | 5.860 | 90/186 |
+| `range` | 7.297 | 7.238 | 93/186 |
+| `columns` | 14.501 | 14.610 | 94/186 |
+| `frames` | 9.580 | 9.567 | 92/186 |
+| `sum` | 5.543 | 3.706 | 171/186 |
+| `cache` | 254.118 | 40.392 | 186/186 |
+
+**English.** These medians come from a separate shared Debian 13 x86-64 host with a Xeon Platinum 8573C, GCC 14.2, LLVM 19 and system SQLite. Both builds use `LLVM=1` and the direct backend. Each of six seeds has two discarded warm-ups and 31 timed pairs per workload. The last three runs requested CPU 3 via `taskset`. The clock runs from just before `fork` through exit. Outputs are verified. Each row of the TSV gives the baseline position and both durations in nanoseconds. Compare like workloads on the same host only. Small differences changed direction between runs.
+
+The [cache workload](cache.sh) runs 40 distinct queries before [the 50,000 reads](find.titus). Calls to `sqlite3_prepare_v2` from TITUS fell from 50,042 to 43. The number of `sqlite3_step` calls stayed at 100,082. The [shop](shop.titus) delivered each of 5,000 orders twice and ended with exactly 5,000 sales and 6,500,000 cents. That workload saw little change. `numeric`, `wide` and `sum` repeat a reduction on an unchanged list 256 times. Their gains reflect reuse of a checked result. `range` rebuilds the list each time. The cross-language table above uses a single pass.
+
+**Français.** Ces médianes proviennent d’un autre hôte partagé, Debian 13 x86-64, Xeon Platinum 8573C, GCC 14.2, LLVM 19 et SQLite système. Les deux versions utilisent `LLVM=1` et le mode direct. Chaque graine donne deux tours de chauffe puis 31 paires chronométrées par scénario. Les trois dernières séries demandent le processeur logique 3 via `taskset`. La mesure commence avant `fork` et se termine à la sortie du processus. Les résultats sont vérifiés. Chaque ligne indique la position de l’ancienne version et les deux durées en nanosecondes. Les petits écarts changent parfois de sens entre séries. Compare uniquement les mêmes travaux sur la même machine.
+
+Le [test du cache](cache.sh) exécute 40 requêtes distinctes avant [50 000 lectures](find.titus). Les appels à `sqlite3_prepare_v2` effectués par TITUS passent de 50 042 à 43. Les 100 082 appels à `sqlite3_step` sont conservés. La [boutique](shop.titus) reçoit deux fois chacune des 5 000 commandes et aboutit à 5 000 ventes pour 6 500 000 centimes, avec une durée proche. Les essais `numeric`, `wide` et `sum` répètent 256 fois un calcul sur une liste inchangée. Le gain vient de la réutilisation du résultat vérifié. Le test `range` reconstruit sa liste à chaque passage. Le comparatif entre langages effectue un seul calcul.
+
+`OLD` and `NEW` point to each source tree's `selfhost/build` folder after the build above. Les variables `OLD` et `NEW` désignent les chemins absolus vers les dossiers `selfhost/build` des deux versions. Run from the newer source root / Lance depuis la racine des sources récentes.
+
+```sh
+for seed in 1512 1513 1514
+do
+  TITUS_BENCH_SEED="$seed" sh bench/run.sh "$OLD/bin/titus" "$NEW/bin/titus" >"paired-$seed.tsv"
+done
+for seed in 1515 1516 1517
+do
+  TITUS_BENCH_SEED="$seed" taskset -c 3 sh bench/run.sh "$OLD/bin/titus" "$NEW/bin/titus" >"paired-$seed.tsv"
+done
+sh bench/counters.sh "$OLD"
+sh bench/counters.sh "$NEW"
+```
+
+## Signed orders / Commandes signées
+
+[101 paired replies / réponses appariées](resident-015.tsv) · [Program / Programme](../titus/apps/orders/lines.titus)
+
+Same local host and optimized build. Median reply time was 10.178 ms with a new process and 2.195 ms with a resident process. The service uses a single in-memory row. Network requests, disk persistence and real payments are outside this measurement.
+
+Même hôte local et moteur optimisé. La réponse médiane prend 10,178 ms avec un processus neuf et 2,195 ms avec un processus résident. L’exemple remplace une ligne en mémoire. La mesure exclut le réseau, la persistance sur disque et les paiements réels.
+
 Run the following commands at the root of a built kit. The line test runs the same executable with a new process per request and with a resident process. Every order generates fresh keys and receives a reply before the next one is sent. The timer stops at the reply. The resident series excludes the initial warm-up. Node.js is the test driver.
 
 Lance ces commandes à la racine du kit compilé. Le test compare le même exécutable avec un processus neuf par commande puis avec un processus résident. Chaque commande utilise des clés neuves et reçoit une réponse avant la suivante. Le chronomètre s’arrête à la réponse. La série résidente exclut le premier échauffement. Node.js pilote les essais.
@@ -10,9 +94,9 @@ TITUS_SAMPLES=101 node selfhost/tests/lines.cjs bin/titus
 node selfhost/tests/shop.cjs bin/titus
 ```
 
-## 0.15.0 · Mesures du 30 décembre 2026
+## 0.15.0 · Archive · Mesures du 30 décembre 2026
 
-Archive du laboratoire, révision `3c29f2cb`, exécution GitHub `52822203347` · [Mesures individuelles](transactions-015.tsv) · [Processus neufs](cold-015.tsv)
+Révision [3c29f2cb](https://github.com/ddemangel/TITUS-lab/tree/3c29f2cba1857b9341482961cbc19edfb502b137) · [Cinq machines natives](https://github.com/ddemangel/TITUS-lab/actions/runs/52822203347) · [Mesures individuelles](transactions-015.tsv) · [Processus neufs](cold-015.tsv)
 
 ### Une requête, une réponse
 

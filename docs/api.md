@@ -62,6 +62,8 @@ The first addition that exceeds 64 bits stops the sum, even if a later term woul
 
 ### SQL, messages and keys
 
+`sum` and `sum_squares` share one successful result per integer list of at least 32 elements. Mutation invalidates it. SQL statements have a separate cache of 32 slots keyed by connection and query text. On a miss, the least recently used idle statement can be replaced. Bound values and rows are never reused across executions. Internal receipts use separate statements.
+
 Declare `allow database "orders.db"` before `db = database("orders.db")`. Use `":memory:"` for transient data. Introduce a SQL block with `db sql`. Name projected columns of type INTEGER or TEXT and bind values with `{name}`. A receipt from `once(db, scope, id)` distinguishes a new operation from an identical retry. Retain the same scope and identifier for retries. Each connection owns its statements on a single thread. [Example](../examples/quickstart/04_orders_with_signature.titus)
 
 - `signing_keys()` and `encryption_keys()` return distinct pairs with `.private` and `.public`. Use `sign(message, private)`, `verify(message, proof, public)`, `encrypt(message, public)` and `decrypt(envelope, private)`. The runtime uses OpenSSL ML-DSA-65 and ML-KEM-768 with an authenticated encryption envelope. Verify the source of a public key separately.
@@ -130,6 +132,8 @@ print total([10, 4])
 Le premier dépassement sur 64 bits interrompt la somme, même si le terme suivant aurait compensé cet écart. Le programme affiche `dépassement` puis `14`. [Test complet](../selfhost/tests/propagate.titus)
 
 ### SQL, messages et clés
+
+`sum` et `sum_squares` partagent un résultat valide par liste d’au moins 32 entiers. Une modification l’invalide. Le moteur réserve 32 emplacements aux requêtes SQL, identifiées par la connexion et le texte de la requête. Il peut remplacer la requête inactive la moins récemment utilisée. Les valeurs liées et les lignes sont renouvelées à chaque exécution. Les reçus internes utilisent des requêtes séparées.
 
 Déclare `allow database "orders.db"` avant `db = database("orders.db")`. Utilise `":memory:"` pour des données temporaires. Commence un bloc par `db sql`, nomme les colonnes INTEGER ou TEXT et lie les valeurs avec `{name}`. Un reçu `once(db, scope, id)` distingue une opération nouvelle d’une répétition identique. Réutilise les mêmes identifiants pour les reprises. Chaque connexion conserve ses requêtes sur son fil d’exécution. [Exemple](../examples/quickstart/04_orders_with_signature.titus)
 

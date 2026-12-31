@@ -22,4 +22,8 @@ The protected branch keeps its existing check names. The four portable checks us
 | portable (3.13) | C11 build |
 | portable (3.14) | LLVM build |
 | native | Cold bootstrap without LLVM, rollback, checked arithmetic and signed orders |
-| package | Unpack and compare all five kits against the source release |
+| package | Require successful assembly, source rebuild and both compiled CodeQL scans, then compare all five kits with the source archive, including benchmarks |
+| action | Run the repository action on the shop source using the tested Linux kit |
+| playground / browser | Build and test the offline demo and shop in a browser |
+
+The [comparison workflow](.github/workflows/compare.yml) is separate. Its timing samples document particular runs. Use [the benchmark guide](bench/README.md) to reproduce them. The compiler and distribution never require Python or Rust.

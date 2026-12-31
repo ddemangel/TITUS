@@ -2,9 +2,14 @@
 
 ## 0.15.0
 
+- Les requêtes SQLite relues après saturation du cache remplacent désormais une entrée inactive. Les reçus gardent leurs propres requêtes. Les paramètres et les résultats sont recalculés à chaque exécution.
+- Les listes d’au moins 32 entiers réutilisent leur dernière somme ou somme de carrés valide. Une modification invalide le résultat sur toutes les références à la liste.
+- Les [mesures du laboratoire](bench/README.md), les données brutes et les comparaisons TITUS, Python et Rust sont regroupées dans TITUS. Les deux parcours du [README](README.md#français) sont testés en français et en anglais.
+- Le contrôle obligatoire `package` vérifie aussi la reconstruction des sources et les deux analyses CodeQL du code compilé.
+
 - L’application peut traiter les commandes une par une sur l’entrée standard. Chaque réponse est transmise immédiatement.
 - Le compilateur produit un module LLVM complet. Linux x86-64 peut le transformer en exécutable avec LLVM 19.
-- Les cinq kits incluent la signature, le chiffrement, SQLite sur disque et la compression. Le code de construction et les tests fonctionnent sans Python ni Rust.
+- Les cinq kits incluent la signature, le chiffrement, SQLite sur disque et la compression. La compilation de TITUS et les tests du langage fonctionnent sans Python ni Rust. Le comparatif externe les utilise séparément.
 - Les [notes de migration](docs/RELEASE_0.15.0.md) indiquent les prérequis, les changements de distribution et les limites.
 - Les liens et fonctionnalités des sections historiques correspondent aux versions citées.
 
