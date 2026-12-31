@@ -54,7 +54,6 @@ static sqlite3 *schema;
 static Obj *db_names[16];
 static sqlite3_stmt *pending;
 static EVP_MD_CTX *digest;
-static char *held_sql[DML_CAPACITY];
 static void (*volatile close_databases)(void);
 static void (*volatile close_provider)(void);
 
@@ -84,8 +83,6 @@ static void sql_cleanup(void) {
     db_close_all();
     for (size_t i = 0; i < 16; ++i)
         release(db_names[i]);
-    for (size_t i = 0; i < DML_CAPACITY; i++)
-        free(held_sql[i]);
 }
 static void provider_cleanup(void) { OSSL_PROVIDER_unload(key_support); }
 void rt_close(void) {
@@ -142,6 +139,7 @@ void rt_set_o(Obj *o, N i, Obj *v) {
 }
 void rt_set_i(Obj *o, N i, N v) {
     item_type(o, i, false);
+    o->reduction = REDUCE_NONE;
     o->items[i].i = v;
 }
 Obj *rt_number(N n) { return to_text(n); }
@@ -167,7 +165,7 @@ N rt_series(N a, N b) { return sum_range(a, b); }
 extern N tt_sum_avx2(const Item *items, N count, uint64_t bound);
 #endif
 #endif
-N rt_sum(Obj *o) {
+static N compute_sum(Obj *o) {
 #if defined(TITUS_LLVM_AVX2) || defined(TITUS_DESKTOP)
     uint64_t b = tt_sum_bound(o->len);
     if (b && o->kind == INTS && (uint64_t)o->items[0].i + b < 2*b) {
@@ -188,6 +186,19 @@ N rt_sum(Obj *o) {
 #endif
     return sum_ints(o);
 }
+/* Update only after all overflow checks have passed. A failed operation
+   leaves any earlier successful reduction intact. */
+static inline N reduce_once(Obj *xs, unsigned char op, N (*compute)(Obj *)) {
+    if (xs->kind != INTS || xs->len < 32)
+        return compute(xs);
+    if (xs->reduction == op)
+        return xs->reduced;
+    N total = compute(xs);
+    xs->reduced = total;
+    xs->reduction = op;
+    return total;
+}
+N rt_sum(Obj *o) { return reduce_once(o, REDUCE_SUM, compute_sum); }
 N rt_ensure(N b, Obj *msg) {
     if (!b)
         fail(msg->bytes);
@@ -590,30 +601,7 @@ Obj *r_zSchema(Obj *q, N define) {
 void rt_stmt(N db, const char *s) {
     if (pending || db < 0 || db >= ndbs)
         fail("unexpected SQL state");
-    int before = dml_count;
-    bool read = !once_internal && !sqlite3_strnicmp(s, "select", 6);
-    if (read) {
-        for (int i = 0; i < dml_count; i++) {
-            if (!dml[i].busy && dml[i].db == db && !strcmp(dml[i].sql, s)) {
-                dml[i].busy = true;
-                pending = dml[i].stmt;
-                return;
-            }
-        }
-    }
     pending = sql_prepare(db, s);
-    if (read && dml_count == before && before < DML_CAPACITY && sqlite3_column_count(pending) > 0) {
-        dml[before].db = db;
-        dml[before].stmt = pending;
-        dml[before].busy = true;
-        dml_count++;
-    }
-    if (dml_count > before) {
-        char *key = strdup(s);
-        if (!key)
-            fail("out of memory");
-        dml[before].sql = held_sql[before] = key;
-    }
 }
 void rt_bind_i(N i, N n) { bind_int(pending, (int)i, n); }
 void rt_bind_o(N i, Obj *s) { bind_text(pending, (int)i, s); }

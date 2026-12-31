@@ -82,3 +82,20 @@ for each width in [30, 31, 32, 33, 34, 35, 64]
   catch issue
     recovered = true
   ensure(recovered, "prefix overflow skipped")
+
+# A successful reduction belongs to this list and expires on every append.
+series = range(0, 32)
+alias = series
+ensure(sum(series) == 496 and sum(alias) == 496, "sum reuse")
+append(alias, -1)
+ensure(sum(series) == 495, "stale sum after append")
+ensure(sum_squares(alias) == 10417 and sum_squares(series) == 10417, "squares reuse")
+append(series, 3037000500)
+for each attempt in [1, 2]
+  overflowed = false
+  try
+    print sum_squares(alias)
+  catch issue
+    overflowed = true
+  ensure(overflowed, "stale squares or cached failed reduction")
+ensure(sum(series) == 3037000995, "sum after failed squares")

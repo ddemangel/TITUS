@@ -56,6 +56,7 @@ CHECKED(mul, __builtin_mul_overflow)
 
 /* Reference-counted objects. Record types cannot reference themselves. */
 enum { TEXT, INTS, OBJS, RECORD, PRIVATE_KEY, COLUMNS };
+enum { REDUCE_NONE, REDUCE_SUM, REDUCE_SQUARES };
 typedef struct Obj Obj;
 typedef union {
     long long i;
@@ -64,9 +65,16 @@ typedef union {
 struct Obj {
     long long refs, len, cap;
     int kind;
+    unsigned char reduction;
     char *bytes;
     Item *items;
-    unsigned long long mask;
+    /* Records need an ownership mask. Integer lists can instead keep one
+       successful reduction. Both the tag and the value belong to the object,
+       so mutation through any alias invalidates the same entry. */
+    union {
+        unsigned long long mask;
+        long long reduced;
+    };
     void *opaque;
     void (*destroy)(void *);
 #ifdef TITUS_FLOW
@@ -183,6 +191,7 @@ static void push(Obj *l, Item x) {
         l->cap = l->cap ? l->cap * 2 : 4;
         l->items = grow(l->items, l->cap * sizeof(Item));
     }
+    l->reduction = REDUCE_NONE;
     l->items[l->len++] = x;
 }
 static void push_int(Obj *l, long long i) {

@@ -90,28 +90,38 @@ static long long db_open(const char *path) {
     dbs[ndbs].path = path;
     return ndbs++;
 }
-/* Both local backends pass immutable, program-lifetime SQL literals.
- * Keep only application DML. Internal receipts use a different authorizer
- * context and must never share a handle with the application. sqlite3_prepare_v2
- * automatically re-prepares a statement if the schema changes. */
+/* Keep bounded, owned application statements separate from receipt SQL.
+ * Keys are copied because the interpreter can release its checked template.
+ * Never cache a result or a binding. Every lookup still executes SQLite. */
 enum { DML_CAPACITY = 32 };
-static struct {
+typedef struct {
     long long db;
-    const char *sql;
+    char *sql;
     sqlite3_stmt *stmt;
     bool busy;
-} dml[DML_CAPACITY];
-static int dml_count = 0;
+    uint64_t last_used;
+} AppStatement;
+static AppStatement dml[DML_CAPACITY];
+static int dml_count;
+static uint64_t dml_clock;
+static AppStatement *recent_statement;
+
+static void drop_statement(AppStatement *entry) {
+    sqlite3_finalize(entry->stmt);
+    free(entry->sql);
+    *entry = (AppStatement){0};
+}
 
 static bool reusable_write(const char *sql) {
-    sql += strspn(sql, " \t\r\n");
     return !sqlite3_strnicmp(sql, "INSERT", 6) || !sqlite3_strnicmp(sql, "UPDATE", 6) ||
            !sqlite3_strnicmp(sql, "DELETE", 6);
 }
 
 static void db_close_all(void) {
     while (dml_count)
-        sqlite3_finalize(dml[--dml_count].stmt);
+        drop_statement(&dml[--dml_count]);
+    recent_statement = NULL;
+    dml_clock = 0;
     while (ndbs) {
         --ndbs;
         for(int i=0;i<RECEIPT_SLOTS;i++){
@@ -121,38 +131,71 @@ static void db_close_all(void) {
         sqlite3_close(dbs[ndbs].con);
     }
 }
+static bool statement_matches(AppStatement *entry, long long db, const char *sql) {
+    return !entry->busy && entry->db == db && !strcmp(entry->sql, sql);
+}
+
+static sqlite3_stmt *use_statement(AppStatement *entry) {
+    entry->busy = true;
+    entry->last_used = ++dml_clock;
+    recent_statement = entry;
+    return entry->stmt;
+}
+
 static sqlite3_stmt *sql_prepare(long long db, const char *query) {
-    bool cacheable = !once_internal && reusable_write(query);
+    if (!once_internal && recent_statement && statement_matches(recent_statement, db, query))
+        return use_statement(recent_statement);
+    const char *verb = query + strspn(query, " \t\r\n");
+    bool read = !sqlite3_strnicmp(verb, "SELECT", 6);
+    bool cacheable = !once_internal && (read || reusable_write(verb));
+    AppStatement *oldest = NULL;
     if (cacheable) {
         for (int i = 0; i < dml_count; ++i) {
-            if (dml[i].db == db && !dml[i].busy && !strcmp(dml[i].sql, query)) {
-                dml[i].busy = true;
-                return dml[i].stmt;
-            }
+            AppStatement *entry = &dml[i];
+            if (statement_matches(entry, db, query))
+                return use_statement(entry);
+            if (!entry->busy && (!oldest || entry->last_used < oldest->last_used))
+                oldest = entry;
         }
     }
     sqlite3_stmt *s;
     if (sqlite3_prepare_v2(dbs[db].con, query, -1, &s, NULL) != SQLITE_OK)
         fail(sqlite3_errmsg(dbs[db].con));
-    if (cacheable && dml_count < DML_CAPACITY && sqlite3_column_count(s) == 0) {
-        dml[dml_count].db = db;
-        dml[dml_count].sql = query;
-        dml[dml_count].stmt = s;
-        dml[dml_count++].busy = true;
-    }
-    return s;
+    if (!cacheable || (sqlite3_column_count(s) > 0) != read ||
+        (dml_count == DML_CAPACITY && !oldest))
+        return s;
+
+    /* Only evict an idle statement, after the replacement is ready. */
+    char *key = strdup(query);
+    if (!key)
+        return s;
+    AppStatement *entry = dml_count < DML_CAPACITY ? &dml[dml_count++] : oldest;
+    if (entry->stmt)
+        drop_statement(entry);
+    entry->db = db;
+    entry->sql = key;
+    entry->stmt = s;
+    return use_statement(entry);
 }
+
 static void sql_done(sqlite3_stmt *s) {
-    for (int i = 0; i < dml_count; ++i) {
-        if (dml[i].stmt == s) {
-            if (sqlite3_reset(s) != SQLITE_OK || sqlite3_clear_bindings(s) != SQLITE_OK)
-                fail("cannot reset SQLite statement");
-            dml[i].busy = false;
-            return;
+    AppStatement *entry = recent_statement;
+    if (!entry || entry->stmt != s) {
+        entry = NULL;
+        for (int i = 0; i < dml_count; ++i) {
+            if (dml[i].stmt == s) {
+                entry = &dml[i];
+                break;
+            }
         }
     }
-    if (sqlite3_finalize(s) != SQLITE_OK)
+    if (entry) {
+        if (sqlite3_reset(s) != SQLITE_OK || sqlite3_clear_bindings(s) != SQLITE_OK)
+            fail("cannot reset SQLite statement");
+        entry->busy = false;
+    } else if (sqlite3_finalize(s) != SQLITE_OK) {
         fail("cannot finish SQLite statement");
+    }
 }
 static void bind_int(sqlite3_stmt *s, int n, long long v) {
     if (sqlite3_bind_int64(s, n, v) != SQLITE_OK)
