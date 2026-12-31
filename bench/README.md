@@ -1,6 +1,10 @@
 # TITUS 0.15.0 · Experiments / Expériences
 
-## TITUS, Python, Rust · 31 December 2026 / 31 décembre 2026
+[Single pass / Calcul unique](#single-pass) · [0.14 vs 0.15](#replay) · [Runtime / Moteur](#runtime-comparison--comparaison-des-moteurs)
+
+## Single pass
+
+### TITUS, Python, Rust · 31 December 2026 / 31 décembre 2026
 
 [GitHub Actions](https://github.com/ddemangel/TITUS/actions/runs/52930147851) · [Programs / Programmes](compare.sh) · [279 samples / mesures](comparison-015.tsv) · [README](../README.md)
 
@@ -35,6 +39,56 @@ make -s -j3 -C selfhost LLVM=1 verify
 TITUS_TEST_CLI="$PWD/selfhost/build/bin/titus" sh bench/compare.sh >comparison.tsv
 ```
 
+## Replay
+
+[Original job / Mesure initiale](https://github.com/ddemangel/TITUS-lab/actions/runs/52766766317/job/163321028106) · [589 samples / mesures](historical-014.tsv) · [New job / Nouvelle mesure](https://github.com/ddemangel/TITUS/actions/runs/52943394117/job/163914914111) · [868 samples / mesures](replay-015.tsv) · [Driver / Pilote](replay.sh)
+
+### Original Linux results / Mesures Linux d’origine
+
+Medians in ms, 31 launches each. Médianes en ms sur 31 lancements par configuration. The last row uses Cargo release. La dernière ligne Rust utilise le profil Cargo release.
+
+| Program / Programme | TITUS 0.14.0-dev | Rust on | Rust off | Python |
+|---|---:|---:|---:|---:|
+| [numeric](../selfhost/tests/numeric.titus) | 2.120 | 5.376 | 2.183 | 104.197 |
+| [wide](wide.titus) | 2.067 | 5.333 | 2.158 | 104.422 |
+| [dot](dot.titus) | 2.058 | 3.288 | 2.096 | 61.159 |
+| [sum](sum.titus) | 1.894 | 3.723 | 1.695 | 75.852 |
+| [orders](orders.titus) | 5.658 | — | 2.753 | 42.989 |
+
+### Same-host comparison / Comparatif sur le même hôte
+
+The two TITUS columns below come from **a single new run**. All times are medians in ms. The last column counts pairs in which 0.15 took less time. Les deux colonnes TITUS proviennent d’une **même nouvelle exécution**. Les durées sont des médianes en ms. La dernière colonne compte les paires où la 0.15 termine en premier.
+
+| Case / Essai | 0.14.0-dev | 0.15.0 | Rust on | Rust off | Python | 0.15 faster / plus rapide |
+|---|---:|---:|---:|---:|---:|---:|
+| numeric × 256 | 2.028 | 0.968 | 5.207 | 2.092 | 102.984 | 31/31 |
+| wide × 256 | 2.012 | 0.954 | 5.200 | 2.084 | 103.134 | 31/31 |
+| dot × 128 | 1.973 | 1.967 | 3.719 | 2.002 | 60.425 | 16/31 |
+| sum × 256 | 1.832 | 0.951 | 6.214 | 1.621 | 75.107 | 31/31 |
+| orders × 1 | 5.303 | 5.182 | — | 2.607¹ | 41.438 | 18/31 |
+| [energy](energy.titus) × 1, distribution | 4.737 | 4.747 | — | — | — | 11/31 |
+| [energy](energy.titus) × 1, system / système | 6.078 | 6.076 | — | — | — | 15/31 |
+
+**English.** The 2.120 ms and 4.627 ms figures answer different questions. One program builds 32,768 integers and requests the same sum of squares 256 times. The other allocates one million integers and makes one request. The earlier tests ran on an AMD EPYC 7763 with the distribution kit. The first table on this page used an Intel Xeon, the system kit, a different timer and different Python and Rust versions.
+
+For this replay, both compilers ran on one AMD EPYC 7763. The distribution kits match the original Linux builds by SHA-256 for both sizes in [0.14](https://github.com/ddemangel/TITUS-lab/actions/runs/52766766317/job/163321028106) and [0.15](https://github.com/ddemangel/TITUS/actions/runs/52932510668/job/163885529188). The five original workloads used those kits on Ubuntu 24.04. The single-pass probe compared both distribution and system kits inside the same Debian 13 container. Compare versions within each row. Changes of a few microseconds in one series are weak evidence of a change in performance.
+
+**Français.** Les 2,120 ms et les 4,627 ms répondent à deux questions différentes. Un programme crée 32 768 entiers et demande 256 fois la même somme des carrés. L’autre crée un million d’entiers et lance un seul calcul. L’essai initial utilisait un AMD EPYC 7763 et le kit de distribution. Le premier tableau de cette page utilise un Intel Xeon, le kit système, un autre chronomètre et d’autres versions de Python et de Rust.
+
+Pour ce comparatif, les deux compilateurs ont tourné sur le même AMD EPYC 7763. Pour chaque version, les deux fichiers `.kit` de distribution ont les mêmes empreintes SHA-256 que ceux des compilations Linux d’origine. Les cinq programmes historiques utilisent ces kits sous Ubuntu 24.04. Le calcul unique compare les deux versions de chaque kit dans le même conteneur Debian 13. Compare les versions sur une même ligne. Quelques microsecondes d’écart sur une série ne suffisent pas à établir une régression.
+
+### Method / Méthode
+
+- **TITUS.** [0.14.0-dev](https://github.com/ddemangel/TITUS-lab/tree/ffb57c9769ede84b1ee73b08d0228d04c5008bc0) and [0.15.0](https://github.com/ddemangel/TITUS/tree/c2905ea8a32add9c714f50aac04ec60ed36fdfcd) use direct builds with `LLVM=1`. The driver compares executable lines and feeds identical sources to both compilers. Both versions use checked arithmetic. The new runtime can reuse a successful sum or sum of squares on an unchanged integer list. Dot products still read both inputs.
+- **TITUS.** Les deux versions utilisent la compilation directe avec `LLVM=1`. Le pilote compare les lignes de code puis donne la même source aux deux compilateurs. Les deux vérifient les dépassements. La 0.15 peut réutiliser une somme ou une somme de carrés déjà validée sur une liste d’entiers inchangée. Le produit scalaire relit les deux listes.
+- **Rust 1.100.1 / CPython 3.12.3.** The [original Rust program](https://github.com/ddemangel/TITUS-lab/blob/ffb57c9769ede84b1ee73b08d0228d04c5008bc0/comparison/numeric.rs) uses `-C opt-level=3 -C target-cpu=native` with `overflow-checks=on` and `off`. It passes slices through `black_box` on each iteration. [Python](https://github.com/ddemangel/TITUS-lab/blob/ffb57c9769ede84b1ee73b08d0228d04c5008bc0/comparison/numeric.py) calls `sum` or `math.sumprod` again. Both could save the result explicitly. These times measure repeated requests, including any reuse by the runtime. They do not measure raw arithmetic throughput.
+- **Rust et Python.** Les colonnes « on » et « off » activent ou désactivent le contrôle des dépassements d’entiers en Rust. Le programme utilise `black_box` à chaque tour pour forcer le recalcul. Python rappelle `sum` ou `math.sumprod`. Les deux pourraient stocker le résultat explicitement. Les temps incluent l’éventuelle réutilisation d’un résultat par le moteur. Ils mesurent les demandes répétées, sans isoler le débit arithmétique.
+- **¹ Signed order / Commande signée.** Rust uses Cargo release with the original lockfile. Python uses `cryptography==50.0.0`. One process generates keys, signs, rejects a modified order and reads back the encrypted SQLite record. Each implementation uses its own libraries and storage representation. Un processus génère des clés, signe, rejette une modification et relit la commande chiffrée dans SQLite. Les bibliothèques et le stockage diffèrent. Nonblank lines / Lignes non vides — [TITUS](orders.titus) 20 · [Python](https://github.com/ddemangel/TITUS-lab/blob/ffb57c9769ede84b1ee73b08d0228d04c5008bc0/comparison/cases/orders.py) 35 · [Rust](https://github.com/ddemangel/TITUS-lab/blob/ffb57c9769ede84b1ee73b08d0228d04c5008bc0/comparison/cases/orders.rs) 64.
+
+[Run the comparison](https://github.com/ddemangel/TITUS/actions/workflows/compare.yml) or follow the [replay job](https://github.com/ddemangel/TITUS/blob/main/.github/workflows/compare.yml) in a clean checkout. The [timer](measure.c) shuffles the order with seed 1212, discards two warm-ups and records 31 trials per variant. Each sample covers a new process from fork to exit. Compilation is excluded. It checks every output byte and exit status.
+
+Pour reproduire, lance le workflow **TITUS comparison** ou suis les étapes du travail `replay` dans une copie propre. Le chronomètre permute les exécutions avec la graine 1212. Il écarte deux tours de chauffe puis mesure 31 lancements par variante, création et fin du processus comprises, compilation exclue. Chaque octet affiché et chaque code de sortie sont vérifiés.
+
 ## Runtime comparison / Comparaison des moteurs
 
 [Paired data / Données appariées](runtime-015.tsv) · [Driver / Pilote](measure.c) · [Old / Avant](https://github.com/ddemangel/TITUS/commit/5d84b1065c1fc633e3254f98c892cc5f693d8f70) · [New / Après](https://github.com/ddemangel/TITUS/commit/fdf7e364252d16275bcc757438005c3d490c7b51)
@@ -55,11 +109,11 @@ TITUS_TEST_CLI="$PWD/selfhost/build/bin/titus" sh bench/compare.sh >comparison.t
 
 **English.** These medians come from a separate shared Debian 13 x86-64 host with a Xeon Platinum 8573C, GCC 14.2, LLVM 19 and system SQLite. Both builds use `LLVM=1` and the direct backend. Each of six seeds has two discarded warm-ups and 31 timed pairs per workload. The last three runs requested CPU 3 via `taskset`. The clock runs from just before `fork` through exit. Outputs are verified. Each row of the TSV gives the baseline position and both durations in nanoseconds. Compare like workloads on the same host only. Small differences changed direction between runs.
 
-The [cache workload](cache.sh) runs 40 distinct queries before [the 50,000 reads](find.titus). Calls to `sqlite3_prepare_v2` from TITUS fell from 50,042 to 43. The number of `sqlite3_step` calls stayed at 100,082. The [shop](shop.titus) delivered each of 5,000 orders twice and ended with exactly 5,000 sales and 6,500,000 cents. That workload saw little change. `numeric`, `wide` and `sum` repeat a reduction on an unchanged list 256 times. Their gains reflect reuse of a checked result. `range` rebuilds the list each time. The cross-language table above uses a single pass.
+The [cache workload](cache.sh) runs 40 distinct queries before [the 50,000 reads](find.titus). Calls to `sqlite3_prepare_v2` from TITUS fell from 50,042 to 43. The number of `sqlite3_step` calls stayed at 100,082. The [shop](shop.titus) delivered each of 5,000 orders twice and ended with exactly 5,000 sales and 6,500,000 cents. That workload saw little change. `numeric`, `wide` and `sum` repeat a reduction on an unchanged list 256 times. Their gains reflect reuse of a checked result. `range` rebuilds the list each time. The first table on this page uses a single pass for `energy`.
 
 **Français.** Ces médianes proviennent d’un autre hôte partagé, Debian 13 x86-64, Xeon Platinum 8573C, GCC 14.2, LLVM 19 et SQLite système. Les deux versions utilisent `LLVM=1` et le mode direct. Chaque graine donne deux tours de chauffe puis 31 paires chronométrées par scénario. Les trois dernières séries demandent le processeur logique 3 via `taskset`. La mesure commence avant `fork` et se termine à la sortie du processus. Les résultats sont vérifiés. Chaque ligne indique la position de l’ancienne version et les deux durées en nanosecondes. Les petits écarts changent parfois de sens entre séries. Compare uniquement les mêmes travaux sur la même machine.
 
-Le [test du cache](cache.sh) exécute 40 requêtes distinctes avant [50 000 lectures](find.titus). Les appels à `sqlite3_prepare_v2` effectués par TITUS passent de 50 042 à 43. Les 100 082 appels à `sqlite3_step` sont conservés. La [boutique](shop.titus) reçoit deux fois chacune des 5 000 commandes et aboutit à 5 000 ventes pour 6 500 000 centimes, avec une durée proche. Les essais `numeric`, `wide` et `sum` répètent 256 fois un calcul sur une liste inchangée. Le gain vient de la réutilisation du résultat vérifié. Le test `range` reconstruit sa liste à chaque passage. Le comparatif entre langages effectue un seul calcul.
+Le [test du cache](cache.sh) exécute 40 requêtes distinctes avant [50 000 lectures](find.titus). Les appels à `sqlite3_prepare_v2` effectués par TITUS passent de 50 042 à 43. Les 100 082 appels à `sqlite3_step` sont conservés. La [boutique](shop.titus) reçoit deux fois chacune des 5 000 commandes et aboutit à 5 000 ventes pour 6 500 000 centimes, avec une durée proche. Les essais `numeric`, `wide` et `sum` répètent 256 fois un calcul sur une liste inchangée. Le gain vient de la réutilisation du résultat vérifié. Le test `range` reconstruit sa liste à chaque passage. Le premier tableau de cette page mesure un seul calcul pour `energy`.
 
 `OLD` and `NEW` point to each source tree's `selfhost/build` folder after the build above. Les variables `OLD` et `NEW` désignent les chemins absolus vers les dossiers `selfhost/build` des deux versions. Run from the newer source root / Lance depuis la racine des sources récentes.
 

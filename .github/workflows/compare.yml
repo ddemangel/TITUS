@@ -40,7 +40,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   replay:
-    name: Replay 0.14 and the single-pass probe on one CPU
+    name: Replay 0.14 and the single-pass probe on one host
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -83,6 +83,41 @@ jobs:
           cat repeated.tsv > replay.tsv
           tail -n +2 energy.tsv >> replay.tsv
           cat replay.tsv
+      - name: Validate every round and display medians
+        shell: python
+        run: |
+          import csv, os, statistics
+          from collections import defaultdict
+
+          variants = {
+              "numeric": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "wide": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "dot": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "sum": ["previous", "current", "Python", "Rust_on", "Rust_off"],
+              "orders": ["previous", "current", "Python", "Rust"],
+              "energy": ["previous", "current", "previous_system", "current_system"],
+          }
+          rounds = defaultdict(dict)
+          with open("replay.tsv") as data:
+              for row in csv.DictReader(data, delimiter="\t"):
+                  name, trial = row["case"], int(row["trial"])
+                  run = rounds[name, trial]
+                  key = row["build"]
+                  if key not in variants[name] or key in run or int(row["position"]) != len(run) + 1:
+                      raise SystemExit(f"Invalid record {row}")
+                  run[key] = int(row["elapsed_ns"])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print("### 31 launches per variant · median milliseconds", file=out)
+              print("| Case | Build | Median (ms) |\n|---|---|---:|", file=out)
+              for name, keys in variants.items():
+                  for key in keys:
+                      times = [rounds[name, trial][key] for trial in range(1, 32)]
+                      if min(times) <= 0:
+                          raise SystemExit(f"Invalid duration for {name} {key}")
+                      print(f"| {name} | {key} | {statistics.median(times)/1e6:.3f} |", file=out)
+              print("\nPrevious = 0.14.0-dev. Current = checked-out source. "
+                    "Rust on/off refers to overflow checks. Orders use Cargo release. "
+                    "Only energy compares distribution and system kits.", file=out)
       - uses: actions/upload-artifact@v7
         with:
           name: replay

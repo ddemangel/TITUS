@@ -2,7 +2,7 @@
 
 **TITUS IS THE ULTIMATE SIMPLICITY** · Write less. Build safer.
 
-[English](#english) · [Français](#français) · [Download / Télécharger](https://github.com/ddemangel/TITUS/releases/tag/v0.15.0) · [Benchmarks / Mesures](bench/README.md) · [MIT](LICENSE)
+[English](#english) · [Français](#français) · [Download / Télécharger](https://github.com/ddemangel/TITUS/releases/tag/v0.15.0) · [Benchmarks / Mesures](bench/README.md) · [MIT](LICENSE) · [♡ Sponsor / Soutenir](https://github.com/sponsors/ddemangel?frequency=one-time)
 
 ## English
 
@@ -40,19 +40,47 @@ printf 'print dot([2, 1], [650, 180])\n' | ./bin/titus play
 
 **3. Read the receipt.** One signed order buys two of ten notebooks. Look for `applied`, then `replay` twice. The demo deliberately changes a message (HTTP 403) and reuses an order ID with different data (HTTP 409). The final `8` is the remaining stock. The demo uses temporary keys and a local server. It takes no real payments. For an offline visual walkthrough, open `TITUS-Boutique.html` in the kit.
 
+### Support TITUS
+
+I’m Damien, the creator of TITUS. If a buyer loses the receipt and submits the same order again, the stock should still be eight. I turn cases like this into tests and run them on Linux, macOS and Windows. Your support gives me time to fix bugs, speed up the compiler and write examples you can run in a few minutes.
+
+**[Make a one-time contribution](https://github.com/sponsors/ddemangel?frequency=one-time)** · Choose any amount. TITUS is free under the MIT license. You can also help by [sending a small example that fails](https://github.com/ddemangel/TITUS/issues/new/choose).
+
 ### Speed and lines of code
+
+**Which measurement do you need?** Start with these three short programs. For repeated calculations or a signed order, see [the same-host comparison](#repeated-work-and-signed-orders).
 
 Each cell gives **median milliseconds / nonblank program lines**. Smaller times mean faster runs.
 
 | Same result in each language | TITUS 0.15.0 | Python 3.13.5 | Rust 1.85.1 |
 |---|---:|---:|---:|
 | Basket, two items, `1480` cents | 1.411 / 3 | 7.739 / 3 | 0.471 / 6 |
-| Sum of squares, one million integers | 4.627 / 2 | 59.892 / 2 | 3.210 / 5 |
+| [One sum of squares, one million integers](bench/energy.titus) | 4.627 / 2 | 59.892 / 2 | 3.210 / 5 |
 | [50,000 indexed SQLite reads](bench/find.titus), `32500000` | 18.301 / 13 | 58.269 / 12 | 13.906 / 14 |
 
 On this Linux x86-64 runner, Rust finished first in all three tests. TITUS used fewer lines than Rust and finished ahead of CPython. Python used one fewer line than TITUS for SQLite. Each test includes process startup and excludes compilation. Startup dominates the tiny basket. These results cover the programs shown, with no network or disk database.
 
 [All 279 timings](bench/comparison-015.tsv) · [Programs and line counter](bench/compare.sh) · [Method and reproduction](bench/README.md) · [GitHub run](https://github.com/ddemangel/TITUS/actions/runs/52930147851)
+
+#### Repeated work and signed orders
+
+We rebuilt **0.14.0-dev and 0.15.0 on the same AMD EPYC 7763** and ran the original programs. Each cell is the median in milliseconds over 31 runs, including startup. Each numeric program creates its lists once and uses 32,768 integers per list. Rust “on” and “off” refer to integer overflow checks.
+
+| Work per launch | TITUS 0.14 | TITUS 0.15 | Rust on | Rust off | Python |
+|---|---:|---:|---:|---:|---:|
+| [Sum of squares](selfhost/tests/numeric.titus) × 256 | 2.028 | 0.968 | 5.207 | 2.092 | 102.984 |
+| [Larger values](bench/wide.titus) × 256 | 2.012 | 0.954 | 5.200 | 2.084 | 103.134 |
+| [Dot product](bench/dot.titus) × 128 | 1.973 | 1.967 | 3.719 | 2.002 | 60.425 |
+| [Sum](bench/sum.titus) × 256 | 1.832 | 0.951 | 6.214 | 1.621 | 75.107 |
+| [Signed order](bench/orders.titus) × 1 | 5.303 | 5.182 | — | 2.607¹ | 41.438 |
+
+TITUS 0.15 reuses the checked sum or sum of squares while the list stays unchanged. Rust uses `black_box` to force fresh work and Python recomputes each time. This measures the cost of **asking again**. A program in any language can save the first result explicitly. The dot product still reads both lists.
+
+¹ Rust uses Cargo release for the signed order. That program takes 20 nonblank lines in TITUS, 35 in Python and 64 in Rust.
+
+**What about one million integers?** On this same host, creating the list and computing its sum of squares once took **4.737 ms in 0.14 and 4.747 ms in 0.15** with the distribution kits. That difference is about 0.2%. The historical 2.120 ms measured the smaller repeated case.
+
+[Original 589 measurements](bench/historical-014.tsv) · [868 new measurements](bench/replay-015.tsv) · [Method and limits](bench/README.md#replay) · [GitHub run](https://github.com/ddemangel/TITUS/actions/runs/52943394117)
 
 ### A shop in five lines
 
@@ -296,19 +324,47 @@ printf 'print dot([2, 1], [650, 180])\n' | ./bin/titus play
 
 **3. Vérifie le ticket.** Une commande signée réserve deux carnets sur dix. Tu dois voir `applied` puis deux fois `replay`. La démo modifie volontairement le message (HTTP 403) puis réutilise le numéro de commande avec d’autres données (HTTP 409). Le dernier `8` indique le stock restant. La boutique utilise des clés temporaires et un serveur local. Aucun paiement réel n’est effectué. Pour la découvrir hors ligne avec une interface graphique, ouvre `TITUS-Boutique.html` dans le kit.
 
+### Soutenir TITUS
+
+Je suis Damien, le créateur de TITUS. Si le client perd son reçu et renvoie la commande, il doit toujours rester huit carnets. Je transforme ces situations en tests que je lance sous Linux, macOS et Windows. Ton soutien me donne du temps pour corriger les bugs, accélérer le compilateur et écrire des exemples que tu peux essayer en quelques minutes.
+
+**[Faire un don ponctuel](https://github.com/sponsors/ddemangel?frequency=one-time)** · Montant libre, sans abonnement. TITUS est libre et gratuit sous licence MIT. Tu peux aussi m’aider en [partageant un exemple qui échoue](https://github.com/ddemangel/TITUS/issues/new/choose).
+
 ### Vitesse et nombre de lignes
+
+**Quelle mesure choisir ?** Ces trois programmes donnent un premier repère. Pour les calculs répétés ou une commande signée, consulte [le comparatif sur une même machine](#calculs-répétés-et-commandes-signées).
 
 Chaque case indique **la durée médiane en millisecondes / le nombre de lignes non vides du programme**. La durée la plus faible correspond au programme le plus rapide.
 
 | Même résultat dans les trois langages | TITUS 0.15.0 | Python 3.13.5 | Rust 1.85.1 |
 |---|---:|---:|---:|
 | Panier de deux références, `1480` centimes | 1,411 / 3 | 7,739 / 3 | 0,471 / 6 |
-| Somme des carrés d’un million d’entiers | 4,627 / 2 | 59,892 / 2 | 3,210 / 5 |
+| [Une somme des carrés sur un million d’entiers](bench/energy.titus) | 4,627 / 2 | 59,892 / 2 | 3,210 / 5 |
 | [50 000 lectures SQLite par clé](bench/find.titus), `32500000` | 18,301 / 13 | 58,269 / 12 | 13,906 / 14 |
 
 Sur cette machine Linux x86-64, Rust termine en premier dans les trois essais. TITUS utilise moins de lignes que Rust et termine avant CPython. Sur SQLite, Python demande une ligne de moins que TITUS. Le chronomètre inclut le démarrage du processus et exclut la compilation. Le démarrage domine le petit test du panier. Ces résultats concernent les programmes indiqués, sans réseau ni base sur disque.
 
 [279 mesures brutes](bench/comparison-015.tsv) · [Programmes et comptage](bench/compare.sh) · [Protocole reproductible](bench/README.md) · [Exécution GitHub](https://github.com/ddemangel/TITUS/actions/runs/52930147851)
+
+#### Calculs répétés et commandes signées
+
+Nous avons recompilé **la 0.14.0-dev et la 0.15.0 sur le même AMD EPYC 7763** et repris les programmes d’origine. Chaque case donne la médiane en millisecondes sur 31 lancements, démarrage inclus. Chaque programme numérique crée ses listes une seule fois, avec 32 768 entiers par liste. Les colonnes Rust « on » et « off » indiquent si le contrôle des dépassements d’entiers est activé ou désactivé.
+
+| Travail par lancement | TITUS 0.14 | TITUS 0.15 | Rust on | Rust off | Python |
+|---|---:|---:|---:|---:|---:|
+| [Somme des carrés](selfhost/tests/numeric.titus) × 256 | 2,028 | 0,968 | 5,207 | 2,092 | 102,984 |
+| [Valeurs plus grandes](bench/wide.titus) × 256 | 2,012 | 0,954 | 5,200 | 2,084 | 103,134 |
+| [Produit scalaire](bench/dot.titus) × 128 | 1,973 | 1,967 | 3,719 | 2,002 | 60,425 |
+| [Somme](bench/sum.titus) × 256 | 1,832 | 0,951 | 6,214 | 1,621 | 75,107 |
+| [Commande signée](bench/orders.titus) × 1 | 5,303 | 5,182 | — | 2,607¹ | 41,438 |
+
+TITUS 0.15 réutilise la somme ou la somme des carrés déjà vérifiée tant que la liste reste inchangée. Le programme Rust utilise `black_box` pour imposer un nouveau calcul. Python recalcule aussi à chaque passage. Ce test mesure le coût des **demandes répétées**. Dans les trois langages, on peut conserver soi-même le premier résultat. Le produit scalaire relit les deux listes.
+
+¹ La commande signée utilise le profil Cargo release. Elle demande 20 lignes non vides en TITUS, 35 en Python et 64 en Rust.
+
+**Et sur un million d’entiers ?** Sur cette même machine, créer la liste et calculer une seule fois la somme des carrés prend **4,737 ms en 0.14 et 4,747 ms en 0.15** avec les kits de distribution. L’écart est d’environ 0,2 %. Les 2,120 ms de l’ancien tableau concernaient le calcul répété sur la petite liste.
+
+[589 mesures d’origine](bench/historical-014.tsv) · [868 nouvelles mesures](bench/replay-015.tsv) · [Méthode et limites](bench/README.md#replay) · [Exécution GitHub](https://github.com/ddemangel/TITUS/actions/runs/52943394117)
 
 ### Une boutique en cinq lignes
 
