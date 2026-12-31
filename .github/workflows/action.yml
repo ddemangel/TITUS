@@ -117,7 +117,7 @@ jobs:
   bootstrap-scan:
     name: CodeQL on generated compiler C
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -148,16 +148,24 @@ jobs:
           for file in selfhost/build/seed.c selfhost/runtime/rt.c titus/native/crypto.c titus/native/sql.c; do
             grep -F "$file" "$RUNNER_TEMP/seed-sources"
           done
-          "$cli" database analyze "$db" codeql/cpp-queries --threads=2 \
-            --format=sarif-latest --output="$RUNNER_TEMP/seed.sarif"
+          # Keep 2 GiB for the host. Release the query evaluator before
+          # exporting paths so the two JVMs never compete for memory.
+          ram=$(awk '/^MemTotal:/ {print int($2 / 1024) - 2048}' /proc/meminfo)
+          test "$ram" -ge 2048
+          echo "CodeQL evaluator budget is $ram MiB"
+          "$cli" database run-queries --ram="$ram" --threads=4 "$db" codeql/cpp-queries
+          "$cli" database interpret-results "-J-Xmx${ram}m" --threads=2 \
+            --format=sarif-latest --output="$RUNNER_TEMP/seed.sarif" "$db" codeql/cpp-queries
           # The repository's default scan owns the code scanning dashboard.
           # This second analysis gates the generated code directly in CI.
           jq -e '(.runs | length) > 0 and all(.runs[];
             .tool.driver.name == "CodeQL" and
             any(.tool.driver.rules[]; .id == "cpp/using-expired-stack-address") and
+            any(.tool.driver.rules[]; .id == "cpp/sql-injection") and
             (.results | type == "array" and length == 0))' "$RUNNER_TEMP/seed.sarif"
           echo "Generated compiler and runtime passed the CodeQL C/C++ suite together." >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the generated-code analysis report
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: titus-compiler-analysis
