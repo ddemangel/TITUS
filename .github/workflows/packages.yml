@@ -40,7 +40,7 @@ jobs:
       KIT: ${{ matrix.kit }}
     steps:
       - &checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - &download
@@ -181,7 +181,7 @@ jobs:
     steps:
       - *checkout
       - *download
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: ScoopInstaller/Scoop
           ref: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f # v0.6.0
