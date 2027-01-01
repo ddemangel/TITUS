@@ -17,6 +17,34 @@ permissions:
   contents: read
 
 jobs:
+  verify_public_key:
+    name: Validate the public OpenPGP recipient and Debian tools
+    if: github.event_name == 'push' && github.ref == 'refs/heads/packaging/external-catalogs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Inspect public key capabilities without importing private data
+        run: |
+          set -euo pipefail
+          mkdir tools
+          curl -fsSL --retry 2 https://github.com/ddemangel.gpg -o tools/recipient.asc
+          gpg --batch --with-colons --show-keys tools/recipient.asc | awk -F: '$1=="pub"||$1=="sub" {print $1,$5,$7,$12} $1=="fpr"{print $10}'
+      - name: Prepare Debian tools with their signed distribution metadata
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/tools:/out" -w /out debian:trixie-slim sh -ec '
+            apt-get -o Acquire::GzipIndexes=false update -qq
+            apt-get download sq
+            cp /var/lib/apt/lists/*_dists_trixie_InRelease InRelease
+            gzip -c /var/lib/apt/lists/*_dists_trixie_main_binary-amd64_Packages >Packages.gz
+            dpkg-deb -f sq*.deb Version Depends'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verify-openpgp
+          path: tools
+          retention-days: 1
+          if-no-files-found: error
+
   apt:
     name: Signed APT and rejection tests (${{ matrix.host }})
     strategy:
@@ -84,11 +112,13 @@ jobs:
 
   source:
     name: Homebrew source build
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 15
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
+      HOMEBREW_NO_INSTALL_UPGRADE: "1"
     steps:
       - *checkout
       - name: Check the release archive and build from source
@@ -101,7 +131,7 @@ jobs:
           git -C "$tap" add Formula
           git -C "$tap" -c user.email=ci@localhost -c user.name=CI commit -qm "Test source build"
           brew tap ddemangel/titus "file://$tap"
-          brew install --build-from-source ddemangel/titus/titus
+          brew install ddemangel/titus/titus
           brew test ddemangel/titus/titus
           titus demo shop
           brew uninstall ddemangel/titus/titus

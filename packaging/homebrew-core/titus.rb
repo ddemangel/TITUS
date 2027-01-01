@@ -12,6 +12,8 @@ class Titus < Formula
 
   def install
     if OS.mac?
+      # The release script looks up OpenSSL through brew, outside the build sandbox.
+      inreplace "selfhost/desktop/build.sh", "$(brew --prefix openssl@3)", Formula["openssl@3"].opt_prefix.to_s
       system "sh", "selfhost/desktop/build.sh"
       target = Hardware::CPU.arm? ? "arm64" : "x86_64"
       libexec.install "platforms/macos-#{target}/bin", "platforms/macos-#{target}/lib"
