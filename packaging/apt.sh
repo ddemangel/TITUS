@@ -77,8 +77,13 @@ done
 if [[ $mode == test ]]; then
   export GNUPGHOME="$tmp/key"
   mkdir -m 700 "$GNUPGHOME"
-  gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key \
-    'TITUS disposable test key' ed25519 sign 1d
+  # Match the archive's certifying primary key and separate signing subkey.
+  temporary=(gpg --batch --pinentry-mode loopback --passphrase '')
+  "${temporary[@]}" --quick-generate-key 'TITUS disposable test key' ed25519 cert 1d
+  primary=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10}')
+  "${temporary[@]}" --quick-add-key "$primary" ed25519 sign 1d
+  # Leave a full timestamp interval after GnuPG creates the binding signature.
+  sleep 2
 else
   export GNUPGHOME="$HOME/.gnupg-titus-apt"
   [[ -d $GNUPGHOME ]] || fail "Restore the dedicated signing key to $GNUPGHOME first"
