@@ -13,10 +13,39 @@ Extract the entire kit to a fresh folder. Keep `bin` and `lib` together. From th
 ./bin/titus run titus/apps/database/list.titus
 ```
 
-- **Linux x86-64.** The packed build targets Debian 13. From a checked source tree with the packed files at its root, `sh packaging/debian.sh` builds a local package. Use the extracted kit if another executable already owns `/usr/bin/titus`. The package uses the system directory and requires administrator access to install.
+- **Debian 13 (x64, ARM64).** Use the [Debian packages or Docker](#debian-13-and-docker). If another program owns `/usr/bin/titus`, use the portable kit.
 - **Mac Intel & Apple Silicon.** The portable kit is relocatable. The optional local package installs to `/usr/local/opt/titus`. The Mac build lacks a Developer ID signature and Apple notarization. Follow local security policy. If installation is blocked, rebuild the reviewed sources with Apple command line tools and Homebrew OpenSSL 3.5 or newer using `sh selfhost/desktop/build.sh`.
 - **Windows x64.** Run the portable EXE directly. In the extracted tree, `packaging/install-windows.ps1` copies the kit to a new versioned folder below LocalAppData, checks the version and runs the stock example. No PATH change is needed. Native source builds use MSYS2 UCRT64, GCC, OpenSSL 3.5+, SQLite and zlib. Run `sh selfhost/desktop/build.sh` from the repository root.
 - A direct build uses its local native kit. The optional C11 route needs the matching compiler, headers and development libraries. On Mac the link step looks for the Homebrew static OpenSSL library under `/opt/homebrew`. On Windows use the UCRT64 GCC directory on a trusted PATH. Build each target on its intended machine.
+
+### Debian 13 and Docker
+
+**Install the CLI.** Run this in a fresh directory with `curl` installed. It selects the package for the host, verifies the download and asks APT to install it system-wide. Use `sudo apt remove titus` to uninstall.
+
+```sh
+(
+  set -eu
+  arch=$(dpkg --print-architecture)
+  case "$arch" in amd64|arm64) ;; *) echo "amd64 / arm64" >&2; exit 1 ;; esac
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.0
+  file="titus_0.15.0-1_${arch}.deb"
+  curl -fLO "$base/$file"
+  curl -fLO "$base/SHA256SUMS-deb"
+  sha256sum --check --ignore-missing SHA256SUMS-deb
+  sudo apt install "./$file"
+  titus --version
+  titus demo shop
+)
+```
+
+**Run with Docker.** The [GitHub package](https://github.com/users/ddemangel/packages/container/package/titus) uses the same published compiler. The first example prints `1480`. The shop uses loopback inside the container and discards its temporary database on exit.
+
+```sh
+printf 'print dot([2, 1], [650, 180])\n' | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.0
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+```
+
+The [package workflow](../.github/workflows/packages.yml) checks the pinned release archive on each architecture. Only the main branch can publish. The Debian revision `-1` identifies the packaging. The compiler stays at `0.15.0`.
 
 ### Secret files
 
@@ -66,10 +95,39 @@ Extrais tout le kit dans un nouveau dossier. Garde `bin` et `lib` ensemble. Lanc
 ./bin/titus run titus/apps/database/list.titus
 ```
 
-- **Linux x86-64.** Le kit cible Debian 13. Depuis le dépôt reconstruit avec les fichiers compilés à la racine, `sh packaging/debian.sh` crée le paquet local. Utilise l’archive autonome si un autre programme occupe déjà `/usr/bin/titus`. Installer le paquet dans les dossiers système demande des droits d’administration.
+- **Debian 13 (x64, ARM64).** Utilise les [paquets Debian ou Docker](#debian-13-et-docker). Si un autre programme occupe `/usr/bin/titus`, garde le kit portable.
 - **Mac Intel & Apple Silicon.** L’archive est déplaçable. Le paquet local facultatif utilise `/usr/local/opt/titus`. Le paquet Mac ne dispose ni de signature Developer ID ni de notarisation Apple. Respecte les règles de sécurité locales. En cas de blocage, reconstruis les sources vérifiées avec les outils de compilation Apple et OpenSSL 3.5 ou supérieur installé par Homebrew via `sh selfhost/desktop/build.sh`.
 - **Windows x64.** Lance directement l’exécutable de l’archive. Dans le dossier extrait, `packaging/install-windows.ps1` copie le kit dans un nouveau répertoire versionné sous LocalAppData, vérifie la version et lance le stock. Le script conserve le PATH. Pour reconstruire, utilise MSYS2 UCRT64, GCC, OpenSSL 3.5 ou supérieur, SQLite et zlib. Lance `sh selfhost/desktop/build.sh` depuis la racine du dépôt.
 - La compilation directe utilise le kit local. Le mode C11 demande un compilateur et les bibliothèques de développement compatibles. Sur Mac, la liaison cherche la bibliothèque statique OpenSSL de Homebrew sous `/opt/homebrew`. Sous Windows, place GCC UCRT64 dans un PATH de confiance. Compile sur la machine cible.
+
+### Debian 13 et Docker
+
+**Installer le compilateur.** Exécute ce bloc dans un dossier vide avec `curl` installé. Il sélectionne le paquet adapté, vérifie le téléchargement et demande à APT de l’installer pour tous les utilisateurs. Pour désinstaller TITUS, utilise `sudo apt remove titus`.
+
+```sh
+(
+  set -eu
+  arch=$(dpkg --print-architecture)
+  case "$arch" in amd64|arm64) ;; *) echo "amd64 / arm64" >&2; exit 1 ;; esac
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.0
+  file="titus_0.15.0-1_${arch}.deb"
+  curl -fLO "$base/$file"
+  curl -fLO "$base/SHA256SUMS-deb"
+  sha256sum --check --ignore-missing SHA256SUMS-deb
+  sudo apt install "./$file"
+  titus --version
+  titus demo shop
+)
+```
+
+**Essayer avec Docker.** Le [paquet GitHub](https://github.com/users/ddemangel/packages/container/package/titus) utilise le même compilateur publié. Le premier exemple affiche `1480`. La boutique communique en local dans le conteneur et supprime sa base temporaire en quittant.
+
+```sh
+printf 'print dot([2, 1], [650, 180])\n' | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.0
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+```
+
+Le [workflow de publication](../.github/workflows/packages.yml) vérifie l’empreinte de l’archive de chaque architecture. Seule la branche main peut publier. La révision Debian `-1` identifie le conditionnement du paquet. Le compilateur reste en version `0.15.0`.
 
 ### Fichiers secrets
 
