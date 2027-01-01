@@ -1,5 +1,0 @@
-type Line
-  units: number
-  cents: number
-cart = [Line(2, 650), Line(1, 180)]
-print dot(column(cart, "units"), column(cart, "cents"))

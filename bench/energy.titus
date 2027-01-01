@@ -1,2 +1,0 @@
-samples = range(-500000, 500000)
-print sum_squares(samples)

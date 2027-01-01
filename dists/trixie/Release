@@ -1,0 +1,16 @@
+Origin: TITUS
+Label: TITUS
+Suite: trixie
+Codename: trixie
+Version: 0.15.1
+Architectures: amd64 arm64
+Components: main
+NotAutomatic: yes
+ButAutomaticUpgrades: yes
+Date: Fri, 01 Jan 2027 18:00:22 +0000
+Valid-Until: Wed, 30 Jun 2027 18:00:22 +0000
+SHA256:
+ 11028c9081a06ba7f439171992ceb3e230aefad2fc568e952d6ecd1fa4227d4c 540 main/binary-amd64/Packages
+ d600ce79352f54288391bd8d3b34e4be93fbb849dcbc227d2368fb60d1b35f98 540 main/binary-arm64/Packages
+ 57cbddbfc3efd4fc4986436cef0363444577c000f8d5de0f16d1f886e3612eb6 397 main/binary-amd64/Packages.gz
+ d1a56d0d5f030d63128edfca50402a775c1ba2be50dcaa125dfd5f0e17e0f147 398 main/binary-arm64/Packages.gz

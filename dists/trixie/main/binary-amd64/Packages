@@ -1,0 +1,15 @@
+Package: titus
+Version: 0.15.1-1
+Architecture: amd64
+Maintainer: Damien Demangel <30856476+ddemangel@users.noreply.github.com>
+Homepage: https://github.com/ddemangel/TITUS
+Section: devel
+Priority: optional
+Depends: libc6 (>= 2.41)
+Suggests: gcc, libllvm19, libssl-dev (>= 3.5), libsqlite3-dev, zlib1g-dev
+Description: TITUS native compiler
+ Compiler, command-line tools, prelinked runtimes and bundled examples.
+Filename: pool/titus_0.15.1-1_amd64.deb
+Size: 6159764
+SHA256: cfbd7e834cf36ff1af289bf8fbcfdeeaf45083172f0cd5d47892ff1628c45adb
+
