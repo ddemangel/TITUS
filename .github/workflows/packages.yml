@@ -97,8 +97,10 @@ jobs:
               kit="TITUS-$VERSION-linux-x86_64"
               cp /in/PKGBUILD "/in/$kit.tar.gz" .
               chown builder PKGBUILD "$kit.tar.gz"
-              runuser -u builder -- makepkg --noconfirm
+              packager="TITUS CI <30856476+ddemangel@users.noreply.github.com>"
+              runuser -u builder -- env PACKAGER="$packager" makepkg --noconfirm
               file="titus-bin-$VERSION-1-x86_64.pkg.tar.zst"
+              bsdtar -xOf "$file" .PKGINFO | grep -Fx "packager = $packager"
               pacman -U --noconfirm "./$file"
               cmp "src/$kit/bin/titus" /usr/bin/titus
               diff -qr "src/$kit/lib/titus" /usr/lib/titus

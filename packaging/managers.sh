@@ -70,7 +70,7 @@ arch=('x86_64')
 url='https://github.com/ddemangel/TITUS'
 license=('MIT')
 depends=('glibc>=2.41')
-optdepends=('llvm-libs: optional LLVM 19 backend with libLLVM.so.19.1')
+optdepends=('llvm19-libs: optional LLVM backend using libLLVM.so.19.1')
 provides=("titus=\$pkgver")
 conflicts=('titus')
 options=('!strip' '!debug')
