@@ -1,5 +1,11 @@
 # Changements
 
+## Sur main, après la 0.15.0
+
+- Un lot de signatures, de vérifications, de chiffrements ou de déchiffrements qui tient sur un seul travailleur évite normalement la création d’un fil supplémentaire. Si un déchiffrement échoue, le lot entier est rejeté.
+- Lors de la première création de clés, le moteur peut éviter de charger les textes d’erreurs internes d’OpenSSL. Les diagnostics TITUS sont conservés.
+- Le [comparatif des commandes](bench/orders.sh) sépare les démarrages à froid, les séries de 16 et les petits lots.
+
 ## 0.15.0
 
 - Les requêtes SQLite relues après saturation du cache remplacent désormais une entrée inactive. Les reçus gardent leurs propres requêtes. Les paramètres et les résultats sont recalculés à chaque exécution.

@@ -25,7 +25,7 @@ static uint32_t next(void) {
 }
 static int64_t run(const char *path, const char *expected) {
     int fd[2], status;
-    char data[256];
+    char data[1024];
     size_t n = 0;
     if (pipe(fd) < 0) error("pipe");
     int64_t start = now();
@@ -56,12 +56,16 @@ static int64_t run(const char *path, const char *expected) {
     }
     return elapsed;
 }
+#define ORDER_RESULT "REFUS | 42 | 20 carnets\n1\n42 | 2 carnets\n"
+#define FOUR_ORDERS ORDER_RESULT ORDER_RESULT ORDER_RESULT ORDER_RESULT
+
 int main(int argc, char **argv) {
-    const char *cases[] = {"numeric", "wide", "orders", "find","shop","dot","range","columns","frames","sum","cache","energy"};
+    const char *cases[] = {"numeric", "wide", "orders", "find","shop","dot","range","columns","frames","sum","cache","energy","mini","orders16"};
     const char *values[] = {"750599939293184\n", "27418815847464960\n",
-                             "REFUS | 42 | 20 carnets\n1\n42 | 2 carnets\n", "32500000\n",
+                             ORDER_RESULT, "32500000\n",
                              "5000\n5000\n0\n5000\n6500000\n","375282789777408\n","-2097152\n",
-                             "9245122560\n","140000700000\n","-4194304\n","32500000\n","83333333333500000\n"};
+                             "9245122560\n","140000700000\n","-4194304\n","32500000\n","83333333333500000\n","8 orders\n",
+                             FOUR_ORDERS FOUR_ORDERS FOUR_ORDERS FOUR_ORDERS};
     _Static_assert(sizeof cases == sizeof values, "each benchmark needs an expected output");
     if (argc < 3 || argc > 9) return 2;
     const char *seed = getenv("TITUS_BENCH_SEED");
@@ -77,8 +81,9 @@ int main(int argc, char **argv) {
     const char *only=getenv("TITUS_BENCH_CASE");
     int matched = 0;
     for (size_t c=0; c<sizeof cases/sizeof *cases; ++c) {
-        /* The separate million-item probe is opt-in. Keep run.sh's suite and seed order. */
-        if (!only && !strcmp(cases[c], "energy")) continue;
+        /* Additional probes are opt-in. Keep run.sh's suite and seed order. */
+        if (!only && (!strcmp(cases[c], "energy") || !strcmp(cases[c], "mini") ||
+                      !strcmp(cases[c], "orders16"))) continue;
         if(only&&strcmp(only,cases[c]))continue;
         matched = 1;
         for (int t=-1; t<=31; ++t) {

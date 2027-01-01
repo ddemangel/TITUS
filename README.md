@@ -86,6 +86,8 @@ TITUS 0.15 reuses the checked sum or sum of squares while the list stays unchang
 
 ¹ Rust uses Cargo release for the signed order. That program takes 20 nonblank lines in TITUS, 35 in Python and 64 in Rust.
 
+**Processing several orders?** [Keep the program open](titus/apps/orders/lines.titus) to pay startup once. Each order still gets fresh keys. The [signed order benchmark](bench/README.md#checking-signed-orders--vérifier-les-commandes-signées) measures one order per launch, 16 per launch and small batches separately.
+
 **What about one million integers?** On this same host, creating the list and computing its sum of squares once took **4.737 ms in 0.14 and 4.747 ms in 0.15** with the distribution kits. That difference is about 0.2%. The historical 2.120 ms measured the smaller repeated case.
 
 [Original 589 measurements](bench/historical-014.tsv) · [868 new measurements](bench/replay-015.tsv) · [Method and limits](bench/README.md#replay) · [GitHub run](https://github.com/ddemangel/TITUS/actions/runs/52943394117)
@@ -377,6 +379,8 @@ Nous avons recompilé **la 0.14.0-dev et la 0.15.0 sur le même AMD EPYC 7763** 
 TITUS 0.15 réutilise la somme ou la somme des carrés déjà vérifiée tant que la liste reste inchangée. Le programme Rust utilise `black_box` pour imposer un nouveau calcul. Python recalcule aussi à chaque passage. Ce test mesure le coût des **demandes répétées**. Dans les trois langages, on peut conserver soi-même le premier résultat. Le produit scalaire relit les deux listes.
 
 ¹ La commande signée utilise le profil Cargo release. Elle demande 20 lignes non vides en TITUS, 35 en Python et 64 en Rust.
+
+**Plusieurs commandes à traiter ?** [Garde le programme ouvert](titus/apps/orders/lines.titus) pour ne payer le démarrage qu’une fois. Chaque commande conserve ses propres clés neuves. Le [test des commandes signées](bench/README.md#checking-signed-orders--vérifier-les-commandes-signées) mesure séparément une commande par lancement, des séries de 16 et les petits lots.
 
 **Et sur un million d’entiers ?** Sur cette même machine, créer la liste et calculer une seule fois la somme des carrés prend **4,737 ms en 0.14 et 4,747 ms en 0.15** avec les kits de distribution. L’écart est d’environ 0,2 %. Les 2,120 ms de l’ancien tableau concernaient le calcul répété sur la petite liste.
 

@@ -5,6 +5,10 @@ on:
     paths:
       - "bench/compare.sh"
       - "bench/replay.sh"
+      - "bench/orders.sh"
+      - "bench/orders.titus"
+      - "bench/mini.titus"
+      - "selfhost/runtime/batch.inc"
       - "bench/energy.titus"
       - "bench/measure.c"
       - ".github/workflows/compare.yml"
@@ -83,6 +87,57 @@ jobs:
           cat repeated.tsv > replay.tsv
           tail -n +2 energy.tsv >> replay.tsv
           cat replay.tsv
+      - name: Compare signed orders with the published 0.15.0 kit and Cargo release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          kit=TITUS-0.15.0-linux-x86_64
+          gh release download v0.15.0 -R ddemangel/TITUS -p "$kit.tar.gz"
+          echo "6d4a99cb744c6b4833583be60652098654171149ac0e6a15d4c9d5ce0fde962d  $kit.tar.gz" | sha256sum -c -
+          tar -xzf "$kit.tar.gz"
+          sh bench/orders.sh baseline "$kit/bin/titus" selfhost/build/packed/bin/titus > orders.tsv
+      - name: Summarize paired starts and small batches
+        shell: python
+        run: |
+          import csv, math, os, statistics
+          from collections import defaultdict
+
+          samples = defaultdict(dict)
+          with open("orders.tsv") as data:
+              for row in csv.DictReader(data, delimiter="\t"):
+                  trial = samples[row["case"], row["seed"], int(row["trial"])]
+                  build = row["build"]
+                  assert build not in trial and int(row["position"]) == len(trial) + 1
+                  trial[build] = int(row["elapsed_ns"])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print("### Signed orders · median ms per process", file=out)
+              print("| Case | Pairs | 0.15.0 | Candidate | Rust | Candidate wins vs 0.15.0 | Median paired change (95% interval) |", file=out)
+              print("|---|---:|---:|---:|---:|---:|---:|", file=out)
+              for case, n in [("orders",403), ("orders16",93), ("mini",93)]:
+                  rows = [v for (k,_,_),v in samples.items() if k == case]
+                  keys = ["previous","current"] + ([] if case == "mini" else ["Rust"])
+                  assert len(rows) == n and all(set(r) == set(keys) and min(r.values()) > 0 for r in rows)
+                  med = [f"{statistics.median(r[k] for r in rows)/1e6:.3f}" for k in keys]
+                  change = sorted(100*(r["current"]/r["previous"]-1) for r in rows)
+                  # Central nonparametric interval for the median from binomial tails.
+                  tail = 0
+                  for i in range(n//2):
+                      tail += math.comb(n,i)
+                      if 40*tail > 2**n:
+                          break
+                  wins = sum(d<0 for d in change)
+                  interval = f"{change[n//2]:+.1f}% ({change[i]:+.1f}%, {change[-1-i]:+.1f}%)"
+                  print(f"| {case} | {n} | {med[0]} | {med[1]} | {med[2] if case!='mini' else '—'} | {wins} | {interval} |", file=out)
+              print("One fresh process per trial. orders16 shares one database across 16 orders. "
+                    "mini uses eight single-item batches. Every order generates fresh keys.", file=out)
+          print(open(os.environ["GITHUB_STEP_SUMMARY"]).read())
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-orders
+          path: orders.tsv
+          if-no-files-found: error
+          retention-days: 30
       - name: Validate every round and display medians
         shell: python
         run: |
