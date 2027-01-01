@@ -1,0 +1,144 @@
+name: Check distribution candidates
+on:
+  pull_request:
+    paths: &inputs
+      - "packaging/apt.sh"
+      - "packaging/aur/**"
+      - "packaging/aur.sh"
+      - "packaging/homebrew-core/**"
+      - "packaging/scoop-main/**"
+      - ".github/workflows/catalogs.yml"
+  push:
+    branches: [main, "packaging/external-catalogs"]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apt:
+    name: Signed APT and rejection tests (${{ matrix.host }})
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Sign the published packages with a disposable key
+        run: bash packaging/apt.sh test repo
+      - name: Verify the embedded key, install by name and reject altered files
+        run: |
+          set -euo pipefail
+          docker run --rm --network none -v "$PWD/repo:/input:ro" debian:trixie-slim bash -euc '
+            cp -R /input /repo
+            sed "s|^URIs: .*|URIs: file:/repo|" /repo/titus.sources >/etc/apt/sources.list.d/titus.sources
+            opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/titus.sources -o Dir::Etc::sourceparts=-)
+            apt-get "${opts[@]}" --error-on=any update
+            apt-cache "${opts[@]}" policy titus
+            apt-get "${opts[@]}" install -y titus
+            test "$(titus --version)" = "TITUS 0.15.1"
+            titus demo shop
+            apt-get "${opts[@]}" remove -y titus
+            test ! -e /usr/bin/titus
+            file=/repo/pool/titus_0.15.1-1_$(dpkg --print-architecture).deb
+            printf X | dd of="$file" bs=1 count=1 conv=notrunc
+            if apt-get "${opts[@]}" install -y titus > /tmp/log 2>&1; then exit 1; fi
+            grep -i "Hash Sum mismatch" /tmp/log
+            sed -i "s/Label: TITUS/Label: INVALID/" /repo/dists/trixie/InRelease
+            rm -f /var/lib/apt/lists/*InRelease
+            if apt-get "${opts[@]}" --error-on=any update > /tmp/log 2>&1; then exit 1; fi
+            grep -Ei "signature|signed|sqv" /tmp/log
+            echo "Both tampering tests passed"'
+
+  arch:
+    name: Rebuild the AUR candidate from the public Linux kit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Check .SRCINFO, verify the archive and install with pacman
+        run: |
+          set -euo pipefail
+          cd packaging/aur
+          url=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+          curl -fsSL --retry 3 "$url/PKGBUILD" | cmp PKGBUILD -
+          curl -fsSLO --retry 3 "$url/TITUS-0.15.1-linux-x86_64.tar.gz"
+          docker run --rm --network none -v "$PWD:/in:ro" archlinux:base-devel bash -euc '
+            useradd -m builder
+            cd /home/builder
+            cp /in/PKGBUILD /in/*.tar.gz .
+            chown builder PKGBUILD *.tar.gz
+            runuser -u builder -- makepkg --printsrcinfo >metadata
+            diff -u /in/.SRCINFO metadata
+            runuser -u builder -- makepkg --noconfirm
+            pacman -U --noconfirm ./titus-bin-*.pkg.tar.zst
+            test "$(titus --version)" = "TITUS 0.15.1"
+            titus demo shop
+            pacman -R --noconfirm titus-bin'
+
+  source:
+    name: Homebrew source build
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - *checkout
+      - name: Check the release archive and build from source
+        run: |
+          set -euo pipefail
+          tap="$RUNNER_TEMP/titus"
+          mkdir -p "$tap/Formula"
+          cp packaging/homebrew-core/titus.rb "$tap/Formula"
+          git -C "$tap" init -q
+          git -C "$tap" add Formula
+          git -C "$tap" -c user.email=ci@localhost -c user.name=CI commit -qm "Test source build"
+          brew tap ddemangel/titus "file://$tap"
+          brew install --build-from-source ddemangel/titus/titus
+          brew test ddemangel/titus/titus
+          titus demo shop
+          brew uninstall ddemangel/titus/titus
+
+  scoop:
+    name: Verify Scoop update fields and install the candidate
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - uses: actions/checkout@v6
+        with:
+          repository: ScoopInstaller/Scoop
+          ref: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f # v0.6.0
+          path: test-scoop/apps/scoop/current
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SCOOP = "$env:GITHUB_WORKSPACE\test-scoop"
+          $scoop = "$env:SCOOP\apps\scoop\current\bin\scoop.ps1"
+          New-Item -ItemType Directory -Force "$env:SCOOP\buckets", "$env:SCOOP\cache", "$env:SCOOP\shims" | Out-Null
+          $path = (Resolve-Path packaging\scoop-main\titus.json).Path
+          $m = Get-Content $path -Raw | ConvertFrom-Json
+          $arch = $m.architecture.'64bit'
+          $auto = $m.autoupdate.architecture.'64bit'
+          foreach ($key in 'url','extract_dir') {
+            if ($auto.$key.Replace('$version', $m.version) -cne $arch.$key) { throw "Invalid $key" }
+          }
+          $base = $arch.url.Substring(0,$arch.url.LastIndexOf('/'))
+          $sums = Invoke-RestMethod ($m.autoupdate.hash.url.Replace('$baseurl',$base))
+          if (-not $sums.Contains("$($arch.hash)  $([IO.Path]::GetFileName($arch.url))")) { throw 'Checksum mismatch' }
+          & $scoop install --no-update-scoop $path
+          if ($LASTEXITCODE -ne 0) { throw 'Install failed' }
+          $env:PATH = "$env:SCOOP\shims;$env:PATH"
+          if ((titus --version) -ne "TITUS $($m.version)") { throw 'Version mismatch' }
+          titus demo shop
+          if ($LASTEXITCODE -ne 0) { throw 'Shop failed' }
+          & $scoop uninstall titus
+          if ($LASTEXITCODE -ne 0) { throw 'Removal failed' }

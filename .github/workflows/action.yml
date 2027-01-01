@@ -2,7 +2,7 @@ name: TITUS CI
 on:
   push:
     # main.yml runs the full suite. Bot and release branches run it on the PR.
-    branches-ignore: [main, "dependabot/**", "release/0.15.1", "packages/0.15.1"]
+    branches-ignore: [main, "dependabot/**", "release/0.15.1", "packages/0.15.1", "packaging/external-catalogs"]
     tags: ["**"]
   pull_request:
   workflow_dispatch:
