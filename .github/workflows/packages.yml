@@ -10,6 +10,11 @@ on:
     paths:
       - "Formula/titus.rb"
       - "bucket/titus.json"
+  push:
+    branches: [main]
+    paths:
+      - "Formula/titus.rb"
+      - "bucket/titus.json"
   workflow_dispatch:
 
 permissions:
@@ -137,25 +142,33 @@ jobs:
         run: |
           set -euo pipefail
           formula=ddemangel/titus/titus
-          tap="$RUNNER_TEMP/titus-tap"
-          mkdir -p "$tap/Formula"
-          if [[ "$CANDIDATE" == true ]]; then
-            cp dist/titus.rb "$tap/Formula/"
-          else
-            cp Formula/titus.rb "$tap/Formula/"
+          if [[ "$CANDIDATE" == false ]]; then
+            curl -fsSL "https://github.com/ddemangel/TITUS/releases/download/v$VERSION/titus.rb" | cmp Formula/titus.rb -
           fi
-          git -C "$tap" init -q
-          git -C "$tap" add Formula
-          git -C "$tap" -c user.email=ci@localhost -c user.name=CI commit -qm "Test TITUS"
-          brew tap ddemangel/titus "file://$tap"
-          if brew command trust >/dev/null 2>&1; then brew trust --formula "$formula"; fi
+          if [[ "$CANDIDATE" == false && "$GITHUB_EVENT_NAME" == push ]]; then
+            brew tap ddemangel/titus https://github.com/ddemangel/TITUS.git
+            cmp Formula/titus.rb "$(brew --repository ddemangel/titus)/Formula/titus.rb"
+          else
+            tap="$RUNNER_TEMP/titus-tap"
+            mkdir -p "$tap/Formula"
+            if [[ "$CANDIDATE" == true ]]; then
+              cp dist/titus.rb "$tap/Formula/"
+            else
+              cp Formula/titus.rb "$tap/Formula/"
+            fi
+            git -C "$tap" init -q
+            git -C "$tap" add Formula
+            git -C "$tap" -c user.email=ci@localhost -c user.name=CI commit -qm "Test TITUS"
+            brew tap ddemangel/titus "file://$tap"
+          fi
           if [[ "$CANDIDATE" == true ]]; then
+            if brew command trust >/dev/null 2>&1; then brew trust --formula "$formula"; fi
             # Warm the download cache with the exact bytes before publication.
             cache=$(brew --cache --formula "$formula")
             mkdir -p "$(dirname "$cache")"
             cp "dist/TITUS-$VERSION-macos-$(uname -m).tar.gz" "$cache"
           fi
-          brew install --formula "$formula"
+          brew install "$formula"
           test "$(titus --version)" = "TITUS $VERSION"
           brew test "$formula"
           titus demo shop
@@ -192,13 +205,24 @@ jobs:
             $file = cache_path 'titus' $manifest.version $manifest.architecture.'64bit'.url
             Copy-Item "dist\TITUS-$env:VERSION-windows-x86_64.zip" $file
           } else {
+            $published = "$env:RUNNER_TEMP\published.json"
+            Invoke-WebRequest "https://github.com/ddemangel/TITUS/releases/download/v$env:VERSION/titus.json" -OutFile $published
+            if ((Get-FileHash bucket\titus.json).Hash -ne (Get-FileHash $published).Hash) { throw 'Manifest differs from the release' }
             Copy-Item bucket\titus.json "$repo\bucket"
           }
-          git -C $repo init -q
-          git -C $repo add bucket
-          git -C $repo -c user.email=ci@localhost -c user.name=CI commit -qm 'Test TITUS'
-          & $scoop bucket add titus ([uri]$repo).AbsoluteUri
+          if ($env:CANDIDATE -eq 'false' -and $env:GITHUB_EVENT_NAME -eq 'push') {
+            $source = 'https://github.com/ddemangel/TITUS.git'
+          } else {
+            git -C $repo init -q
+            Copy-Item .gitattributes $repo
+            git -C $repo add .gitattributes bucket
+            git -C $repo -c user.email=ci@localhost -c user.name=CI commit -qm 'Test TITUS'
+            $source = ([uri]$repo).AbsoluteUri
+          }
+          & $scoop bucket add titus $source
           if ($LASTEXITCODE -ne 0) { throw 'Bucket registration failed' }
+          $registered = "$env:SCOOP\buckets\titus\bucket\titus.json"
+          if ((Get-FileHash $registered).Hash -ne (Get-FileHash "$repo\bucket\titus.json").Hash) { throw 'Wrong bucket manifest' }
           & $scoop install --no-update-scoop titus/titus
           if ($LASTEXITCODE -ne 0) { throw 'Scoop installation failed' }
           $env:PATH = "$env:SCOOP\shims;$env:PATH"

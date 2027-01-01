@@ -16,6 +16,31 @@ TITUS is a native programming language for working with data, signed messages an
 
 **[Install via Homebrew, Scoop or pacman](docs/deploy.md#homebrew-scoop-and-arch-linux)** · Use the TITUS repository on Mac and Windows, or the [Arch Linux x64 package](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus-bin-0.15.1-1-x86_64.pkg.tar.zst).
 
+<details>
+<summary>Installation on macOS and Windows</summary>
+
+Add the TITUS repository once with the first command for your system.
+
+**Mac Intel & Apple Silicon · Homebrew**
+
+```sh
+brew tap ddemangel/titus https://github.com/ddemangel/TITUS.git
+brew install ddemangel/titus/titus
+```
+
+**Windows x64 · Scoop + Git**
+
+```powershell
+scoop bucket add titus https://github.com/ddemangel/TITUS.git
+scoop install titus/titus
+```
+
+Start the demo · `titus demo shop`
+
+To upgrade, run `brew update && brew upgrade ddemangel/titus/titus` or `scoop update` then `scoop update titus`.
+
+</details>
+
 **Try the local shop with [Docker](https://github.com/users/ddemangel/packages/container/package/titus).** One command runs the demo on Linux x64 or ARM64. The final `8` is the remaining stock.
 
 ```sh
@@ -313,6 +338,31 @@ TITUS est un langage natif pour manipuler des données, signer des messages et c
 **[Nouveautés de la 0.15.1](docs/RELEASE_0.15.1.md#français)** · Démarrage allégé pour les commandes signées et moins de fils pour les petits lots. Recompile tes applications natives pour utiliser le moteur mis à jour.
 
 **[Installer avec Homebrew, Scoop ou pacman](docs/deploy.md#homebrew-scoop-et-arch-linux)** · Utilise le dépôt TITUS sur Mac et Windows ou le [paquet Arch Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus-bin-0.15.1-1-x86_64.pkg.tar.zst).
+
+<details>
+<summary>Installation sur macOS et Windows</summary>
+
+La première commande de chaque bloc ajoute le dépôt TITUS. Exécute-la une seule fois pour ton système.
+
+**Mac Intel et Apple Silicon · Homebrew**
+
+```sh
+brew tap ddemangel/titus https://github.com/ddemangel/TITUS.git
+brew install ddemangel/titus/titus
+```
+
+**Windows x64 · Scoop + Git**
+
+```powershell
+scoop bucket add titus https://github.com/ddemangel/TITUS.git
+scoop install titus/titus
+```
+
+Lance la démo · `titus demo shop`
+
+Pour mettre à jour, utilise `brew update && brew upgrade ddemangel/titus/titus` ou `scoop update` puis `scoop update titus`.
+
+</details>
 
 **Teste la boutique avec [Docker](https://github.com/users/ddemangel/packages/container/package/titus).** Une seule commande lance la démo sous Linux x64 ou ARM64. Le dernier `8` indique le stock restant.
 
