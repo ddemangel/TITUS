@@ -182,7 +182,7 @@ jobs:
           $core = "$env:SCOOP\apps\scoop\current"
           $scoop = "$core\bin\scoop.ps1"
           $repo = "$env:RUNNER_TEMP\titus-test"
-          New-Item -ItemType Directory -Force "$repo\bucket", "$env:SCOOP\cache", "$env:SCOOP\shims" | Out-Null
+          New-Item -ItemType Directory -Force "$repo\bucket", "$env:SCOOP\buckets", "$env:SCOOP\cache", "$env:SCOOP\shims" | Out-Null
           if ($env:CANDIDATE -eq 'true') {
             Copy-Item dist\titus.json "$repo\bucket"
             $manifest = Get-Content dist\titus.json -Raw | ConvertFrom-Json
