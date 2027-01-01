@@ -23,6 +23,9 @@ env:
   VERSION: 0.15.0
   REVISION: 051e3f5fa0ca471c2d27b1cb0589992738ef3f4c
   IMAGE: ghcr.io/ddemangel/titus
+  # Reuse the two public 0.15.0 images. Leave both empty on a new release.
+  AMD64: sha256:2e2464d4e7bfa7723a06e98a85ec124ed1cb45849ef483bf99b998bb082b4d54
+  ARM64: sha256:d41525f865666eb8ab61cd4ee9b794c92fc01f34486731c6ea2a8c6edc506e46
 
 jobs:
   test:
@@ -84,7 +87,25 @@ jobs:
           set -euo pipefail
           sh deploy/test-container.sh "titus:$ARCH" kit
           test "$(docker image inspect -f '{{.Architecture}}' "titus:$ARCH")" = "$ARCH"
-          docker save "titus:$ARCH" -o "out/$ARCH.tar"
+          if [[ -z "$AMD64$ARM64" ]]; then
+            docker save "titus:$ARCH" -o "out/$ARCH.tar"
+          else
+            # Verify public access and the exact binary payload before reuse.
+            digest=$AMD64
+            if [[ "$ARCH" == arm64 ]]; then digest=$ARM64; fi
+            ref="$IMAGE@$digest"
+            docker pull "$ref"
+            test "$(docker image inspect -f '{{.Architecture}}' "$ref")" = "$ARCH"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$REVISION"
+            container=$(docker create "$ref")
+            trap 'docker rm "$container"' EXIT
+            docker cp "$container:/usr/local/bin/titus" /tmp/titus-bin
+            docker cp "$container:/usr/local/lib/titus" /tmp/titus-lib
+            cmp kit/bin/titus /tmp/titus-bin
+            diff -qr kit/lib/titus /tmp/titus-lib
+            docker run --rm --network none "$ref" demo shop
+            docker buildx imagetools create --dry-run "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: linux-package-${{ matrix.arch }}
@@ -114,27 +135,29 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          if ! docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
-            sources=()
+          # Preserve the OCI labels on each image. Docker manifest lists do
+          # not support index annotations. Assemble only by immutable digest.
+          if [[ -z "$AMD64$ARM64" ]]; then
             for arch in amd64 arm64; do
               docker load -i "$arch.tar"
               tag="$IMAGE:$VERSION-$arch"
               docker tag "titus:$arch" "$tag"
               docker push "$tag"
-              sources+=("$tag")
+              digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$tag" | cut -d@ -f2)
+              if [[ "$arch" == amd64 ]]; then AMD64=$digest; else ARM64=$digest; fi
             done
-            docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" \
-              --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-              --annotation "index:org.opencontainers.image.description=TITUS native compiler, SQLite and signed order demos for Linux x64 and ARM64" \
-              --annotation "index:org.opencontainers.image.revision=$REVISION" \
-              --annotation "index:org.opencontainers.image.version=$VERSION" \
-              --annotation "index:org.opencontainers.image.licenses=MIT" "${sources[@]}"
           fi
+          sources=("$IMAGE@$AMD64" "$IMAGE@$ARM64")
+          docker buildx imagetools create --dry-run "${sources[@]}"
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "${sources[@]}"
+          docker logout ghcr.io
+          trap - EXIT
           for tag in "$VERSION" latest; do
             docker buildx imagetools inspect --raw "$IMAGE:$tag" > "$tag.json"
-            jq -e --arg rev "$REVISION" '
-              .annotations["org.opencontainers.image.revision"] == $rev and
-              ([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]' "$tag.json"
+            jq -e --arg amd "$AMD64" --arg arm "$ARM64" '
+              (.manifests | length) == 2 and
+              any(.manifests[]; .platform.os=="linux" and .platform.architecture=="amd64" and .digest==$amd) and
+              any(.manifests[]; .platform.os=="linux" and .platform.architecture=="arm64" and .digest==$arm)' "$tag.json"
           done
           cmp "$VERSION.json" latest.json
           docker buildx imagetools inspect "$IMAGE:$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
