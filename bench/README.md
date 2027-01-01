@@ -130,6 +130,40 @@ sh bench/counters.sh "$OLD"
 sh bench/counters.sh "$NEW"
 ```
 
+## Checking signed orders / Vérifier les commandes signées
+
+[1,674 timings / 1 674 durées](signed-orders.tsv) · [GitHub runner](https://github.com/ddemangel/TITUS/actions/runs/53104964261/job/164446003426) · [Tested revision / Révision mesurée](https://github.com/ddemangel/TITUS/commit/3bbdae3301ac8077a79efc04256c2b38d842561d)
+
+**Intel Xeon Platinum 8573C, Linux x64.** Median ms per process, including startup and shutdown. Millisecondes médianes par processus, démarrage et arrêt compris. The TSV uses `previous` for the published kit and `current` for the tested source revision. Le fichier distingue le kit publié (`previous`) et les sources mesurées (`current`).
+
+| Case / Test | 0.15.0 | Source | Rust release | Source wins vs 0.15.0 / Victoires | Median paired change / Écart médian par paire (95%) |
+|---|---:|---:|---:|---:|---:|
+| One order / Une commande | 4.024 | 3.912 | 1.722 | 237/403 | −3.5% [−5.0%, −2.0%] |
+| 16 orders / 16 commandes | 25.423 | 25.620 | 13.931 | 49/93 | −0.7% [−3.1%, +4.3%] |
+| 8 small batches / 8 petits lots | 15.951 | 13.519 | — | 80/93 | −15.5% [−18.5%, −10.5%] |
+
+Comparing the two column medians gives **2.8% less time per cold start** and **15.2% less for eight small batches**. For 16 orders the source took 0.8% longer, with no clear direction in the paired trials. Rust finished faster in both shared cases. The batch comparison only covers TITUS. Neither program reuses a key across orders.
+
+En comparant les médianes des deux colonnes, le temps baisse de **2,8 % à froid** et de **15,2 % pour huit petits lots**. Pour 16 commandes, les sources prennent 0,8 % de plus et les paires ne permettent pas de conclure à un changement durable. Rust reste plus rapide dans les deux cas communs. Les petits lots sont mesurés uniquement en TITUS. Chaque commande utilise de nouvelles clés.
+
+The [driver](orders.sh) compares a compiler built from this checkout with the published 0.15.0 kit. Run the [comparison workflow](../.github/workflows/compare.yml) to include the archived Rust program built with its Cargo lockfile. Download the `signed-orders` artifact for the order of execution, trial numbers and raw nanoseconds. Each process must print exactly the expected output and exit successfully. A speed difference never decides whether a test passes.
+
+| Case | Trials per build | What runs inside one process |
+|---|---:|---|
+| [orders](orders.titus) | 403 | One signed order with an attempted edit and encrypted SQLite readback. |
+| orders16 | 93 | Sixteen repetitions of the same order. Both languages create one database and table, then clear the table after each order. |
+| [mini](mini.titus) | 93 | Eight one-item deliveries via the four batch functions. No SQLite. TITUS only. |
+
+Each order creates fresh signing and encryption keys. Every trial includes startup and shutdown. Divide a series time by 16 to estimate average time per order in that series. A single request still pays startup. The timer shuffles the builds and discards two warm-ups per seed. The summary gives each build’s median, the median percentage change within pairs and a binomial interval for that paired median. Runs on the same host may be correlated. Compare hosts separately.
+
+Le [script de mesure](orders.sh) compare la 0.15.0 publiée et les sources courantes. Le [workflow](../.github/workflows/compare.yml) ajoute le programme Rust du laboratoire avec ses dépendances verrouillées. L’archive `signed-orders` contient les durées brutes, l’ordre et le numéro des essais. Chaque processus doit terminer sans erreur avec la sortie attendue, octet pour octet.
+
+- **orders** lance 403 fois chaque version. Une commande valide est chiffrée, enregistrée puis relue. La version modifiée doit être refusée.
+- **orders16** lance 93 séries de 16 commandes. TITUS et Rust créent une seule base SQLite par série et vident la table après chaque commande. Diviser le temps de la série par 16 donne un coût moyen par commande.
+- **mini** lance 93 séries de huit lots d’un message en TITUS. La mesure porte sur les quatre fonctions par lots, sans base de données.
+
+Chaque commande utilise de nouvelles clés. Les temps incluent le démarrage et la fin du processus. Les programmes passent dans un ordre aléatoire après deux tours de chauffe par graine. Le résumé distingue les médianes de chaque version et la médiane des écarts en pourcentage par paire. L’intervalle binomial est indicatif car les essais sur une même machine peuvent être corrélés. Compare les résultats séparément par machine.
+
 ## Signed orders / Commandes signées
 
 [101 paired replies / réponses appariées](resident-015.tsv) · [Program / Programme](../titus/apps/orders/lines.titus)

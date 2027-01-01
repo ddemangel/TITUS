@@ -29,6 +29,18 @@ run() {
     cmp "$E/$1.txt" "$D/output"
 }
 
+# The first decryption succeeds before the second fails. No plaintext may escape.
+cat > "$D/incomplete.titus" <<'END'
+recipient = encryption_keys()
+parcels = encrypt_many(["first", "second"], recipient.public, 4)
+decoded = decrypt_many([parcels[0], "invalid"], recipient.private, 4)
+print decoded[0]
+END
+"$T" build "$D/incomplete.titus" -o "$D/incomplete"
+reject "$D/incomplete"
+test ! -s "$D/stdout"
+grep -q 'batch failed, no partial result' "$D/stderr"
+
 PATH=/no-tools "$T" demo >"$D/output"
 cmp "$Q/04_orders_with_signature.txt" "$D/output"
 for mode in run build; do

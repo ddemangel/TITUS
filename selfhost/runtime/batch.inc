@@ -9,12 +9,11 @@ typedef struct {
     atomic_int bad;
 } Batch;
 typedef struct { Batch *job; Obj *key; size_t transferred; } Worker;
-static void *batch_worker(void *arg){
-    Worker *w=arg;
+static void batch_process(Worker *w){
     Batch *b=w->job;
-    /* Each worker starts with its own inactive thread-local guard. */
+    /* Only enter with an inactive thread-local guard. */
     if(setjmp(guard_target)){
-        discard_guard();atomic_store(&b->bad,1);free_spares();return NULL;
+        discard_guard();atomic_store(&b->bad,1);return;
     }
     while(!atomic_load(&b->bad)){
         N lo=atomic_fetch_add_explicit(&b->cursor,8,memory_order_relaxed);
@@ -36,7 +35,12 @@ static void *batch_worker(void *arg){
             }
         }
     }
-    guard_end(); free_spares();return NULL;
+    guard_end();
+}
+static void *batch_worker(void *arg){
+    batch_process(arg);
+    free_spares();
+    return NULL;
 }
 static Obj *batch_run(int op,Obj *xs,Obj *proofs,Obj *key,N n){
     if(n<1||n>16||xs->len>65536)fail("expected 1..16 workers and up to 65536 messages");
@@ -58,6 +62,15 @@ static Obj *batch_run(int op,Obj *xs,Obj *proofs,Obj *key,N n){
     out->items=calloc((size_t)out->len,sizeof(Item));
     if(!out->items)fail("out of memory");
     Batch job={.op=op,.xs=xs,.proofs=proofs,.out=out,.cursor=0,.bad=0};
+    /* A single worker has exclusive use of the key on this thread. Keep
+       its allocations in the caller's live count and its spare pool local.
+       Never overwrite the jump target of a caller with an active guard. */
+    if(n==1 && !guard_active){
+        Worker local={&job,key,0};
+        batch_process(&local);
+        if(atomic_load(&job.bad)){release(out);fail("batch failed, no partial result");}
+        return out;
+    }
     Worker workers[16]={0};pthread_t threads[16];
     for(N i=0;i<n;++i){
         Obj *copy;

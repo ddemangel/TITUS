@@ -400,6 +400,11 @@ Obj *r_file_sha256(Obj *path) {
 }
 static void keys_init(void) {
     if (!key_support) {
+        /* TITUS reports its own errors. Skip only the process-wide OpenSSL
+           error text catalogue when we are the first user of libcrypto.
+           Leave configuration, providers and cipher registration intact. */
+        if (!OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CRYPTO_STRINGS, NULL))
+            fail("cannot initialize OpenSSL");
         key_support = key_provider();
         close_provider = provider_cleanup;
     }

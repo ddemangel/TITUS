@@ -14,4 +14,18 @@ for each workers in [1, 2, 4]
     ensure(decoded[i] == data[i], "incorrect plaintext")
     ensure(verify(data[i], proofs[i], author.public), "single verification")
     ensure(decrypt(envelopes[i], recipient.private) == data[i], "single decryption")
+# Request more workers than blocks. Exercise both sides of the 8-item cutoff.
+for each size in [1, 8, 9]
+  small = ["one"]
+  for each n in range(1, size)
+    append(small, "order {n}")
+  signed = sign_many(small, author.private, 4)
+  valid = verify_many(small, signed, author.public, 4)
+  encrypted = encrypt_many(small, recipient.public, 4)
+  opened = decrypt_many(encrypted, recipient.private, 4)
+  for each i in range(0, size)
+    ensure(valid[i] and opened[i] == small[i], "small batch lost its order")
+  altered = ["edited"]
+  invalid = verify_many(altered, [signed[0]], author.public, 4)
+  ensure(not invalid[0], "edited message accepted")
 print "batch passed"
