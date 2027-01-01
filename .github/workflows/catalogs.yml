@@ -9,7 +9,7 @@ on:
       - "packaging/scoop-main/**"
       - ".github/workflows/catalogs.yml"
   push:
-    branches: [main, "packaging/external-catalogs"]
+    branches: [main]
     paths: *inputs
   workflow_dispatch:
 
