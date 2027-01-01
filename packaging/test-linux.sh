@@ -36,14 +36,14 @@ if [ "$llvm" = 1 ]; then
   sh selfhost/tests/performance.sh
   make -s LLVM=1 -C selfhost sanitize
   sh deploy/test-tls.sh
-  sh packaging/debian.sh
-  dpkg -i selfhost/build/titus_*.deb
-  /usr/bin/titus demo stock
-  mkdir -p platforms/"$name"/installers
-  cp selfhost/build/titus_*.deb platforms/"$name"/installers/
   sha256sum bin/titus lib/titus/*kit lib/titus/rt.o lib/titus/llvm-aot
 else
   node selfhost/tests/applications.cjs "$TITUS_TEST_CLI"
   node selfhost/tests/lines.cjs "$TITUS_TEST_CLI"
 fi
+sh packaging/debian.sh
+dpkg -i selfhost/build/titus_*.deb
+/usr/bin/titus demo stock
+mkdir -p platforms/"$name"/installers
+cp selfhost/build/titus_*.deb platforms/"$name"/installers/
 tar -C platforms -cf "$name.tar" "$name"

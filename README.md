@@ -12,13 +12,21 @@ TITUS is a native programming language for working with data, signed messages an
 
 ### Simple path
 
-**1. Download the kit for your computer.**
+**Try the local shop with [Docker](https://github.com/users/ddemangel/packages/container/package/titus).** One command runs the demo on Linux x64 or ARM64. The final `8` is the remaining stock.
+
+```sh
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+```
+
+**Install on Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS-deb) · [Install and verify](docs/deploy.md#debian-13-and-docker)
+
+**For a portable installation, download the kit for your computer.**
 
 [Mac Apple Silicon](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-arm64.tar.gz) · [Mac Intel](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-x86_64.tar.gz) · [Windows x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-windows-x86_64.zip) · [Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-x86_64.tar.gz) · [Linux ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-arm64.tar.gz)
 
 Verify the archive against [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS). Extract everything into a new folder. Keep `bin/` and `lib/` together. Open a terminal **inside that folder**. The GitHub source ZIP requires a build. Linux kits target Debian 13. Desktop kits are unsigned for distribution and macOS kits are not notarized. See [installation and platform notes](docs/deploy.md).
 
-**2. Copy one block into your terminal.** No editor or package manager is required. The first calculation prints `0.3`. The basket prints `1480` cents. Then the local shop starts.
+**Copy one block into your terminal.** No editor or package manager is required. The first calculation prints `0.3`. The basket prints `1480` cents. Then the local shop starts.
 
 **macOS / Linux**
 
@@ -38,7 +46,7 @@ printf 'print dot([2, 1], [650, 180])\n' | ./bin/titus play
 .\bin\titus.exe demo shop
 ```
 
-**3. Read the receipt.** One signed order buys two of ten notebooks. Look for `applied`, then `replay` twice. The demo deliberately changes a message (HTTP 403) and reuses an order ID with different data (HTTP 409). The final `8` is the remaining stock. The demo uses temporary keys and a local server. It takes no real payments. For an offline visual walkthrough, open `TITUS-Boutique.html` in the kit.
+**Read the receipt.** One signed order buys two of ten notebooks. Look for `applied`, then `replay` twice. The demo deliberately changes a message (HTTP 403) and reuses an order ID with different data (HTTP 409). The final `8` is the remaining stock. The demo uses temporary keys and a local server. It takes no real payments. For an offline visual walkthrough, open `TITUS-Boutique.html` in the kit.
 
 ### Support TITUS
 
@@ -296,13 +304,21 @@ TITUS est un langage natif pour manipuler des données, signer des messages et c
 
 ### Simple path
 
-**1. Télécharge le kit de ton ordinateur.**
+**Teste la boutique avec [Docker](https://github.com/users/ddemangel/packages/container/package/titus).** Une seule commande lance la démo sous Linux x64 ou ARM64. Le dernier `8` indique le stock restant.
+
+```sh
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+```
+
+**Installe TITUS sur Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS-deb) · [Installation et vérification](docs/deploy.md#debian-13-et-docker)
+
+**Pour une installation portable, télécharge le kit de ton ordinateur.**
 
 [Mac à puce Apple](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-arm64.tar.gz) · [Mac Intel](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-x86_64.tar.gz) · [Windows x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-windows-x86_64.zip) · [Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-x86_64.tar.gz) · [Linux ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-arm64.tar.gz)
 
 Vérifie l’archive avec [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS). Décompresse-la entièrement dans un nouveau dossier. Garde `bin/` et `lib/` ensemble. Ouvre un terminal **dans ce dossier**. Le ZIP du code source nécessite une compilation. Les kits Linux ciblent Debian 13. Les kits de bureau sont distribués sans signature et ceux pour macOS ne sont pas notariés. Consulte les [instructions d’installation](docs/deploy.md).
 
-**2. Colle un seul des deux blocs dans ton terminal.** Tu n’as besoin ni d’un éditeur ni d’un gestionnaire de paquets. Le premier calcul affiche `0.3`. Le panier affiche `1480` centimes. La boutique locale démarre ensuite.
+**Colle un seul des deux blocs dans ton terminal.** Tu n’as besoin ni d’un éditeur ni d’un gestionnaire de paquets. Le premier calcul affiche `0.3`. Le panier affiche `1480` centimes. La boutique locale démarre ensuite.
 
 **macOS / Linux**
 
@@ -322,7 +338,7 @@ printf 'print dot([2, 1], [650, 180])\n' | ./bin/titus play
 .\bin\titus.exe demo shop
 ```
 
-**3. Vérifie le ticket.** Une commande signée réserve deux carnets sur dix. Tu dois voir `applied` puis deux fois `replay`. La démo modifie volontairement le message (HTTP 403) puis réutilise le numéro de commande avec d’autres données (HTTP 409). Le dernier `8` indique le stock restant. La boutique utilise des clés temporaires et un serveur local. Aucun paiement réel n’est effectué. Pour la découvrir hors ligne avec une interface graphique, ouvre `TITUS-Boutique.html` dans le kit.
+**Vérifie le ticket.** Une commande signée réserve deux carnets sur dix. Tu dois voir `applied` puis deux fois `replay`. La démo modifie volontairement le message (HTTP 403) puis réutilise le numéro de commande avec d’autres données (HTTP 409). Le dernier `8` indique le stock restant. La boutique utilise des clés temporaires et un serveur local. Aucun paiement réel n’est effectué. Pour la découvrir hors ligne avec une interface graphique, ouvre `TITUS-Boutique.html` dans le kit.
 
 ### Soutenir TITUS
 

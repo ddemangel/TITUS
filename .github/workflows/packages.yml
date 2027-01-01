@@ -1,0 +1,174 @@
+name: Linux packages
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/packages.yml"
+      - "deploy/Dockerfile"
+      - "deploy/test-container.sh"
+      - "packaging/debian.sh"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/packages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VERSION: 0.15.0
+  REVISION: 051e3f5fa0ca471c2d27b1cb0589992738ef3f4c
+  IMAGE: ghcr.io/ddemangel/titus
+
+jobs:
+  test:
+    name: Install and test on ${{ matrix.arch }}
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: ubuntu-24.04
+            arch: amd64
+            kit: x86_64
+            sha: 6d4a99cb744c6b4833583be60652098654171149ac0e6a15d4c9d5ce0fde962d
+          - host: ubuntu-24.04-arm
+            arch: arm64
+            kit: arm64
+            sha: 9df1076cfee587000d8fb75159c7dcddb3e7a32f9b8e59a134d385d770a5f8de
+    env:
+      ARCH: ${{ matrix.arch }}
+      KIT: ${{ matrix.kit }}
+      CHECKSUM: ${{ matrix.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the published kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="TITUS-$VERSION-linux-$KIT"
+          test "$(gh api "repos/ddemangel/TITUS/commits/v$VERSION" --jq .sha)" = "$REVISION"
+          gh release download "v$VERSION" -R ddemangel/TITUS -p "$root.tar.gz"
+          echo "$CHECKSUM  $root.tar.gz" | sha256sum -c -
+          tar -xzf "$root.tar.gz"
+          mv "$root" kit
+      - name: Install the Debian package, play a basket, run the shop and remove
+        run: |
+          set -euo pipefail
+          mkdir out
+          docker run --rm --network none -v "$PWD/kit:/kit:ro" -w /kit \
+            -v "$PWD/packaging/debian.sh:/package.sh:ro" -v "$PWD/out:/out" \
+            -e ARCH -e VERSION -e SOURCE_DATE_EPOCH=1798706145 debian:trixie-slim sh -ec '
+              test "$(dpkg --print-architecture)" = "$ARCH"
+              file="/out/titus_${VERSION}-1_${ARCH}.deb"
+              sh /package.sh "$file"
+              dpkg -i "$file"
+              cmp bin/titus /usr/bin/titus
+              diff -qr lib/titus /usr/lib/titus
+              cd /tmp
+              test "$(titus --version)" = "TITUS $VERSION"
+              test "$(titus play </kit/examples/invoice.titus)" = 1480
+              titus demo shop
+              dpkg -r titus
+              test ! -e /usr/bin/titus'
+      - name: Test the exact container to publish
+        run: |
+          set -euo pipefail
+          sh deploy/test-container.sh "titus:$ARCH" kit
+          test "$(docker image inspect -f '{{.Architecture}}' "titus:$ARCH")" = "$ARCH"
+          docker save "titus:$ARCH" -o "out/$ARCH.tar"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-package-${{ matrix.arch }}
+          path: out/
+          retention-days: 3
+          if-no-files-found: error
+
+  container:
+    name: Publish the tested multi-platform image
+    needs: test
+    if: github.repository == 'ddemangel/TITUS' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-package-*
+          merge-multiple: true
+      - name: Link to TITUS and publish both architectures under one tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          if ! docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            sources=()
+            for arch in amd64 arm64; do
+              docker load -i "$arch.tar"
+              tag="$IMAGE:$VERSION-$arch"
+              docker tag "titus:$arch" "$tag"
+              docker push "$tag"
+              sources+=("$tag")
+            done
+            docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" \
+              --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --annotation "index:org.opencontainers.image.description=TITUS native compiler, SQLite and signed order demos for Linux x64 and ARM64" \
+              --annotation "index:org.opencontainers.image.revision=$REVISION" \
+              --annotation "index:org.opencontainers.image.version=$VERSION" \
+              --annotation "index:org.opencontainers.image.licenses=MIT" "${sources[@]}"
+          fi
+          for tag in "$VERSION" latest; do
+            docker buildx imagetools inspect --raw "$IMAGE:$tag" > "$tag.json"
+            jq -e --arg rev "$REVISION" '
+              .annotations["org.opencontainers.image.revision"] == $rev and
+              ([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]' "$tag.json"
+          done
+          cmp "$VERSION.json" latest.json
+          docker buildx imagetools inspect "$IMAGE:$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker run --rm --network none "$IMAGE:$VERSION" --version
+
+  debian:
+    name: Attach Debian packages and verify downloads
+    needs: test
+    if: github.repository == 'ddemangel/TITUS' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-package-*
+          merge-multiple: true
+      - name: Add only new files to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$REVISION"
+          files=("titus_${VERSION}-1_amd64.deb" "titus_${VERSION}-1_arm64.deb")
+          sha256sum "${files[@]}" > SHA256SUMS-deb
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > existing
+          for file in "${files[@]}" SHA256SUMS-deb; do
+            if ! grep -Fxq "$file" existing; then
+              gh release upload "$tag" "$file" -R "$GITHUB_REPOSITORY"
+            fi
+            gh release download "$tag" -p "$file" -D verify -R "$GITHUB_REPOSITORY"
+            cmp "$file" "verify/$file"
+          done
+          cd verify
+          sha256sum -c SHA256SUMS-deb
