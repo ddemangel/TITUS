@@ -17,34 +17,6 @@ permissions:
   contents: read
 
 jobs:
-  verify_public_key:
-    name: Validate the public OpenPGP recipient and Debian tools
-    if: github.event_name == 'push' && github.ref == 'refs/heads/packaging/external-catalogs'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - name: Inspect public key capabilities without importing private data
-        run: |
-          set -euo pipefail
-          mkdir tools
-          curl -fsSL --retry 2 https://github.com/ddemangel.gpg -o tools/recipient.asc
-          gpg --batch --with-colons --show-keys tools/recipient.asc | awk -F: '$1=="pub"||$1=="sub" {print $1,$5,$7,$12} $1=="fpr"{print $10}'
-      - name: Prepare Debian tools with their signed distribution metadata
-        run: |
-          set -euo pipefail
-          docker run --rm -v "$PWD/tools:/out" -w /out debian:trixie-slim sh -ec '
-            apt-get -o Acquire::GzipIndexes=false update -qq
-            apt-get download sq
-            cp /var/lib/apt/lists/*_dists_trixie_InRelease InRelease
-            gzip -c /var/lib/apt/lists/*_dists_trixie_main_binary-amd64_Packages >Packages.gz
-            dpkg-deb -f sq*.deb Version Depends'
-      - uses: actions/upload-artifact@v7
-        with:
-          name: verify-openpgp
-          path: tools
-          retention-days: 1
-          if-no-files-found: error
-
   apt:
     name: Signed APT and rejection tests (${{ matrix.host }})
     strategy:
@@ -83,6 +55,24 @@ jobs:
             if apt-get "${opts[@]}" --error-on=any update > /tmp/log 2>&1; then exit 1; fi
             grep -Ei "signature|signed|sqv" /tmp/log
             echo "Both tampering tests passed"'
+
+      - name: Install by name over HTTPS from the public Debian repository
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/ddemangel/TITUS/apt/titus.sources -o titus.sources
+          echo "5deffeb4609700a2ba45dc573caf1aef75736385b877c665f06567b38dca82c2  titus.sources" | sha256sum -c -
+          docker run --rm -v "$PWD/titus.sources:/titus.sources:ro" debian:trixie-slim bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends ca-certificates
+            cp /titus.sources /etc/apt/sources.list.d/
+            apt-get --error-on=any update
+            apt-cache policy titus
+            apt-get install -y titus
+            test "$(titus --version)" = "TITUS 0.15.1"
+            test "$(echo "print dot([2, 1], [650, 180])" | titus play)" = 1480
+            titus demo shop
+            apt-get remove -y titus
+            test ! -e /usr/bin/titus'
 
   arch:
     name: Rebuild the AUR candidate from the public Linux kit

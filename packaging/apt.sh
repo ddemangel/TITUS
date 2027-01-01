@@ -10,6 +10,8 @@ case "$mode" in
   *) fail "usage: bash packaging/apt.sh test|prepare|publish [new-directory]" ;;
 esac
 out=${2:-titus-apt}
+debs=
+expected=EC66A6D20161EA4E1889FB9C48335D47D836FA83
 version=0.15.1
 remote=https://github.com/ddemangel/TITUS.git
 uri=https://raw.githubusercontent.com/ddemangel/TITUS/apt
@@ -79,19 +81,20 @@ if [[ $mode == test ]]; then
     'TITUS disposable test key' ed25519 sign 1d
 else
   export GNUPGHOME="$HOME/.gnupg-titus-apt"
-  if [[ ! -d $GNUPGHOME ]]; then
-    [[ ! -e $tmp/previous.asc ]] || fail 'Restore the existing signing key first.'
-    mkdir -m 700 "$GNUPGHOME"
-    echo "Choose a passphrase in GnuPG and back up $GNUPGHOME privately."
-    gpg --quick-generate-key 'TITUS package archive <30856476+ddemangel@users.noreply.github.com>' ed25519 sign 3y
-  fi
+  [[ -d $GNUPGHOME ]] || fail "Restore the dedicated signing key to $GNUPGHOME first"
 fi
-fingerprint=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10}')
+fingerprint=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="sec"{main=1} $1=="fpr" && main {print $10; main=0}')
 [[ $fingerprint =~ ^[0-9A-F]{40}$ ]] || fail "Expected one dedicated signing key in $GNUPGHOME"
-gpg --batch --armor --export-options export-minimal --export "$fingerprint" >titus-archive-keyring.asc
+if [[ $mode == test ]]; then
+  gpg --batch --armor --export-options export-minimal --export "$fingerprint" >titus-archive-keyring.asc
+else
+  [[ $fingerprint == "$expected" ]] || fail "Wrong archive signing key"
+  # Preserve the original public certificate byte for byte, including its armor.
+  curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$uri/titus-archive-keyring.asc" -o titus-archive-keyring.asc
+  [[ $(sha titus-archive-keyring.asc) == b52dc9ab2a6297bf955d2478ef6d62d2efff73de70313070ff0fd03234d90533 ]] || fail "Archive certificate changed"
+fi
 if [[ -f $tmp/previous.asc ]]; then
-  old=$(gpg --batch --with-colons --show-keys "$tmp/previous.asc" | awk -F: '$1=="fpr"{print $10}')
-  [[ $old == "$fingerprint" ]] || fail 'Signing key differs from the published key'
+  cmp "$tmp/previous.asc" titus-archive-keyring.asc
   previous=$(awk '/^Version: /{print $2}' "$tmp/previous.release")
   awk -v a="$previous" -v b="$version" 'BEGIN{
     if (split(a,x,".")!=3 || split(b,y,".")!=3) exit 1
@@ -134,6 +137,7 @@ fi
 echo "Fingerprint $fingerprint"
 echo "titus.sources SHA-256 $(sha titus.sources)"
 if [[ $mode == publish ]]; then
+  [[ $(sha titus.sources) == 5deffeb4609700a2ba45dc573caf1aef75736385b877c665f06567b38dca82c2 ]] || fail "Client configuration changed"
   git add -- dists pool/*.deb titus-archive-keyring.asc titus.sources
   git -c user.name='TITUS release' -c user.email='30856476+ddemangel@users.noreply.github.com' \
     commit -qm "Sign TITUS $version for Debian 13"
