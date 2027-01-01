@@ -4,6 +4,10 @@
 
 [English](#english) · [Français](#français) · [Download / Télécharger](https://github.com/ddemangel/TITUS/releases/tag/v0.15.1) · [Benchmarks / Mesures](bench/README.md) · [MIT](LICENSE) · [♡ Sponsor / Soutenir](https://github.com/sponsors/ddemangel?frequency=one-time)
 
+[**Watch the shop demo · Voir la démo de la boutique**](https://github.com/ddemangel/TITUS/discussions/27) · 40 s · English / anglais
+
+https://github.com/user-attachments/assets/9768f748-aaad-422b-8fd2-f18364c74200
+
 ## English
 
 TITUS is a native programming language for working with data, signed messages and local applications. Its [compiler](selfhost/src/) is written in TITUS. The native kit includes SQLite, exact decimals and post-quantum signatures.
