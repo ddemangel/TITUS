@@ -9,8 +9,8 @@ case "$arch" in
 esac
 test -s "lib/titus/$kit.kit"
 test -s "lib/titus/$kit-small.kit"
-test "$(bin/titus --version)" = "TITUS 0.15.0"
-out=${1:-selfhost/build/titus_0.15.0-1_${arch}.deb}
+test "$(bin/titus --version)" = "TITUS 0.15.1"
+out=${1:-selfhost/build/titus_0.15.1-1_${arch}.deb}
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 base=$temp/pkg
@@ -21,7 +21,7 @@ cp LICENSE "$base/usr/share/doc/titus/copyright"
 cp -R licenses "$base/usr/share/doc/titus/"
 cat >"$base/DEBIAN/control" <<END
 Package: titus
-Version: 0.15.0-1
+Version: 0.15.1-1
 Architecture: $arch
 Maintainer: Damien Demangel <30856476+ddemangel@users.noreply.github.com>
 Homepage: https://github.com/ddemangel/TITUS
@@ -35,6 +35,6 @@ END
 chmod -R u+rwX,go+rX,go-w "$base"
 dpkg-deb --root-owner-group --build "$base" "$out"
 dpkg-deb -x "$out" "$temp/check"
-test "$("$temp/check/usr/bin/titus" --version)" = "TITUS 0.15.0"
+test "$("$temp/check/usr/bin/titus" --version)" = "TITUS 0.15.1"
 "$temp/check/usr/bin/titus" demo stock > "$temp/out"
 cmp selfhost/tests/expected/app-stock.txt "$temp/out"

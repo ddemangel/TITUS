@@ -12,14 +12,14 @@ function Invoke-TitusNative {
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 New-Item $work -ItemType Directory | Out-Null
 try {
-    if ((Invoke-TitusNative --version) -ne 'TITUS 0.15.0') { throw 'Unexpected version' }
+    if ((Invoke-TitusNative --version) -ne 'TITUS 0.15.1') { throw 'Unexpected version' }
     $decimal = 'print 0.1 + 0.2' | & $compiler play
     if ($LASTEXITCODE -ne 0 -or $decimal -ne '0.3') { throw 'README decimal mismatch' }
     $cart = 'print dot([2, 1], [650, 180])' | & $compiler play
     if ($LASTEXITCODE -ne 0 -or $cart -ne '1480') { throw 'README cart mismatch' }
     Write-Output 'PowerShell quick start passed'
     $spec = (Invoke-TitusNative spec --json) | ConvertFrom-Json
-    if ($spec.version -ne '0.15.0') { throw 'Unexpected spec version' }
+    if ($spec.version -ne '0.15.1') { throw 'Unexpected spec version' }
     $check = (Invoke-TitusNative check $src --json) | ConvertFrom-Json
     if ($check.ok -ne $true) { throw 'Stock program failed validation' }
     if ((Invoke-TitusNative demo stock) -ne $expected) { throw 'Demo result mismatch' }

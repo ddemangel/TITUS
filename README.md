@@ -1,8 +1,8 @@
-# TITUS 0.15.0
+# TITUS 0.15.1
 
 **TITUS IS THE ULTIMATE SIMPLICITY** · Write less. Build safer.
 
-[English](#english) · [Français](#français) · [Download / Télécharger](https://github.com/ddemangel/TITUS/releases/tag/v0.15.0) · [Benchmarks / Mesures](bench/README.md) · [MIT](LICENSE) · [♡ Sponsor / Soutenir](https://github.com/sponsors/ddemangel?frequency=one-time)
+[English](#english) · [Français](#français) · [Download / Télécharger](https://github.com/ddemangel/TITUS/releases/tag/v0.15.1) · [Benchmarks / Mesures](bench/README.md) · [MIT](LICENSE) · [♡ Sponsor / Soutenir](https://github.com/sponsors/ddemangel?frequency=one-time)
 
 ## English
 
@@ -12,19 +12,23 @@ TITUS is a native programming language for working with data, signed messages an
 
 ### Simple path
 
+**New in [0.15.1](docs/RELEASE_0.15.1.md#english)** · Lower startup overhead for signed orders and fewer threads for small batches. Rebuild native applications to use the updated runtime.
+
+**[Install via Homebrew, Scoop or pacman](docs/deploy.md#homebrew-scoop-and-arch-linux)** · Use the TITUS repository on Mac and Windows, or the [Arch Linux x64 package](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus-bin-0.15.1-1-x86_64.pkg.tar.zst).
+
 **Try the local shop with [Docker](https://github.com/users/ddemangel/packages/container/package/titus).** One command runs the demo on Linux x64 or ARM64. The final `8` is the remaining stock.
 
 ```sh
-docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop
 ```
 
-**Install on Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS-deb) · [Install and verify](docs/deploy.md#debian-13-and-docker)
+**Install on Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS-deb) · [Install and verify](docs/deploy.md#debian-13-and-docker)
 
 **For a portable installation, download the kit for your computer.**
 
-[Mac Apple Silicon](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-arm64.tar.gz) · [Mac Intel](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-x86_64.tar.gz) · [Windows x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-windows-x86_64.zip) · [Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-x86_64.tar.gz) · [Linux ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-arm64.tar.gz)
+[Mac Apple Silicon](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-macos-arm64.tar.gz) · [Mac Intel](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-macos-x86_64.tar.gz) · [Windows x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-windows-x86_64.zip) · [Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-linux-x86_64.tar.gz) · [Linux ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-linux-arm64.tar.gz)
 
-Verify the archive against [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS). Extract everything into a new folder. Keep `bin/` and `lib/` together. Open a terminal **inside that folder**. The GitHub source ZIP requires a build. Linux kits target Debian 13. Desktop kits are unsigned for distribution and macOS kits are not notarized. See [installation and platform notes](docs/deploy.md).
+Verify the archive against [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS). Extract everything into a new folder. Keep `bin/` and `lib/` together. Open a terminal **inside that folder**. The GitHub source ZIP requires a build. Linux kits target Debian 13. Desktop kits are unsigned for distribution and macOS kits are not notarized. See [installation and platform notes](docs/deploy.md).
 
 **Copy one block into your terminal.** No editor or package manager is required. The first calculation prints `0.3`. The basket prints `1480` cents. Then the local shop starts.
 
@@ -86,7 +90,7 @@ TITUS 0.15 reuses the checked sum or sum of squares while the list stays unchang
 
 ¹ Rust uses Cargo release for the signed order. That program takes 20 nonblank lines in TITUS, 35 in Python and 64 in Rust.
 
-**Processing several orders?** [Keep the program open](titus/apps/orders/lines.titus) to pay startup once. Each order still gets fresh keys. The [signed order benchmark](bench/README.md#checking-signed-orders--vérifier-les-commandes-signées) measures one order per launch, 16 per launch and small batches separately. On a Xeon 8573C the source build cut the eight-batch median from 15.951 to 13.519 ms. Rust still led on signed orders.
+**Processing several orders?** [Keep the program open](titus/apps/orders/lines.titus) to pay startup once. Each order still gets fresh keys. The [signed order benchmark](bench/README.md#checking-signed-orders--vérifier-les-commandes-signées) measures one order per launch, 16 per launch and small batches separately. On a Xeon 8573C the pre-release build cut the eight-batch median from 15.951 to 13.519 ms. Rust still led on signed orders.
 
 **What about one million integers?** On this same host, creating the list and computing its sum of squares once took **4.737 ms in 0.14 and 4.747 ms in 0.15** with the distribution kits. That difference is about 0.2%. The historical 2.120 ms measured the smaller repeated case.
 
@@ -306,19 +310,23 @@ TITUS est un langage natif pour manipuler des données, signer des messages et c
 
 ### Simple path
 
+**[Nouveautés de la 0.15.1](docs/RELEASE_0.15.1.md#français)** · Démarrage allégé pour les commandes signées et moins de fils pour les petits lots. Recompile tes applications natives pour utiliser le moteur mis à jour.
+
+**[Installer avec Homebrew, Scoop ou pacman](docs/deploy.md#homebrew-scoop-et-arch-linux)** · Utilise le dépôt TITUS sur Mac et Windows ou le [paquet Arch Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus-bin-0.15.1-1-x86_64.pkg.tar.zst).
+
 **Teste la boutique avec [Docker](https://github.com/users/ddemangel/packages/container/package/titus).** Une seule commande lance la démo sous Linux x64 ou ARM64. Le dernier `8` indique le stock restant.
 
 ```sh
-docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop
 ```
 
-**Installe TITUS sur Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/titus_0.15.0-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS-deb) · [Installation et vérification](docs/deploy.md#debian-13-et-docker)
+**Installe TITUS sur Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS-deb) · [Installation et vérification](docs/deploy.md#debian-13-et-docker)
 
 **Pour une installation portable, télécharge le kit de ton ordinateur.**
 
-[Mac à puce Apple](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-arm64.tar.gz) · [Mac Intel](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-macos-x86_64.tar.gz) · [Windows x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-windows-x86_64.zip) · [Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-x86_64.tar.gz) · [Linux ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/TITUS-0.15.0-linux-arm64.tar.gz)
+[Mac à puce Apple](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-macos-arm64.tar.gz) · [Mac Intel](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-macos-x86_64.tar.gz) · [Windows x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-windows-x86_64.zip) · [Linux x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-linux-x86_64.tar.gz) · [Linux ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/TITUS-0.15.1-linux-arm64.tar.gz)
 
-Vérifie l’archive avec [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.15.0/SHA256SUMS). Décompresse-la entièrement dans un nouveau dossier. Garde `bin/` et `lib/` ensemble. Ouvre un terminal **dans ce dossier**. Le ZIP du code source nécessite une compilation. Les kits Linux ciblent Debian 13. Les kits de bureau sont distribués sans signature et ceux pour macOS ne sont pas notariés. Consulte les [instructions d’installation](docs/deploy.md).
+Vérifie l’archive avec [SHA256SUMS](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS). Décompresse-la entièrement dans un nouveau dossier. Garde `bin/` et `lib/` ensemble. Ouvre un terminal **dans ce dossier**. Le ZIP du code source nécessite une compilation. Les kits Linux ciblent Debian 13. Les kits de bureau sont distribués sans signature et ceux pour macOS ne sont pas notariés. Consulte les [instructions d’installation](docs/deploy.md).
 
 **Colle un seul des deux blocs dans ton terminal.** Tu n’as besoin ni d’un éditeur ni d’un gestionnaire de paquets. Le premier calcul affiche `0.3`. Le panier affiche `1480` centimes. La boutique locale démarre ensuite.
 
@@ -380,7 +388,7 @@ TITUS 0.15 réutilise la somme ou la somme des carrés déjà vérifiée tant qu
 
 ¹ La commande signée utilise le profil Cargo release. Elle demande 20 lignes non vides en TITUS, 35 en Python et 64 en Rust.
 
-**Plusieurs commandes à traiter ?** [Garde le programme ouvert](titus/apps/orders/lines.titus) pour ne payer le démarrage qu’une fois. Chaque commande conserve ses propres clés neuves. Le [test des commandes signées](bench/README.md#checking-signed-orders--vérifier-les-commandes-signées) mesure séparément une commande par lancement, des séries de 16 et les petits lots. Sur un Xeon 8573C, les sources réduisent la médiane de huit petits lots de 15,951 à 13,519 ms. Rust conserve son avance sur les commandes signées.
+**Plusieurs commandes à traiter ?** [Garde le programme ouvert](titus/apps/orders/lines.titus) pour ne payer le démarrage qu’une fois. Chaque commande conserve ses propres clés neuves. Le [test des commandes signées](bench/README.md#checking-signed-orders--vérifier-les-commandes-signées) mesure séparément une commande par lancement, des séries de 16 et les petits lots. Sur un Xeon 8573C, la version testée avant publication réduit la médiane de huit petits lots de 15,951 à 13,519 ms. Rust conserve son avance sur les commandes signées.
 
 **Et sur un million d’entiers ?** Sur cette même machine, créer la liste et calculer une seule fois la somme des carrés prend **4,737 ms en 0.14 et 4,747 ms en 0.15** avec les kits de distribution. L’écart est d’environ 0,2 %. Les 2,120 ms de l’ancien tableau concernaient le calcul répété sur la petite liste.
 

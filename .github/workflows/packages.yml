@@ -1,197 +1,211 @@
-name: Linux packages
+name: Install TITUS packages
 on:
+  workflow_call:
+    inputs:
+      candidate:
+        required: true
+        type: boolean
+  # The tap and bucket follow the publication of immutable release checksums.
   pull_request:
     paths:
-      - ".github/workflows/packages.yml"
-      - "deploy/Dockerfile"
-      - "deploy/test-container.sh"
-      - "packaging/debian.sh"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/packages.yml"
+      - "Formula/titus.rb"
+      - "bucket/titus.json"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: linux-packages-${{ github.ref }}
-  cancel-in-progress: false
-
 env:
-  VERSION: 0.15.0
-  REVISION: 051e3f5fa0ca471c2d27b1cb0589992738ef3f4c
-  IMAGE: ghcr.io/ddemangel/titus
-  # Reuse the two public 0.15.0 images. Leave both empty on a new release.
-  AMD64: sha256:2e2464d4e7bfa7723a06e98a85ec124ed1cb45849ef483bf99b998bb082b4d54
-  ARM64: sha256:d41525f865666eb8ab61cd4ee9b794c92fc01f34486731c6ea2a8c6edc506e46
+  VERSION: 0.15.1
 
 jobs:
-  test:
-    name: Install and test on ${{ matrix.arch }}
+  linux:
+    if: inputs.candidate
+    name: Debian and Docker on ${{ matrix.arch }}
     runs-on: ${{ matrix.host }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         include:
-          - host: ubuntu-24.04
-            arch: amd64
-            kit: x86_64
-            sha: 6d4a99cb744c6b4833583be60652098654171149ac0e6a15d4c9d5ce0fde962d
-          - host: ubuntu-24.04-arm
-            arch: arm64
-            kit: arm64
-            sha: 9df1076cfee587000d8fb75159c7dcddb3e7a32f9b8e59a134d385d770a5f8de
+          - { host: ubuntu-24.04, arch: amd64, kit: x86_64 }
+          - { host: ubuntu-24.04-arm, arch: arm64, kit: arm64 }
     env:
       ARCH: ${{ matrix.arch }}
       KIT: ${{ matrix.kit }}
-      CHECKSUM: ${{ matrix.sha }}
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Fetch and verify the published kit
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - &download
+        if: inputs.candidate
+        uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.15.1
+          path: dist/
+      - name: Install, compare, run and remove the exact release package
         run: |
           set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS-deb)
           root="TITUS-$VERSION-linux-$KIT"
-          test "$(gh api "repos/ddemangel/TITUS/commits/v$VERSION" --jq .sha)" = "$REVISION"
-          gh release download "v$VERSION" -R ddemangel/TITUS -p "$root.tar.gz"
-          echo "$CHECKSUM  $root.tar.gz" | sha256sum -c -
-          tar -xzf "$root.tar.gz"
+          tar -xzf "dist/$root.tar.gz"
           mv "$root" kit
-      - name: Install the Debian package, play a basket, run the shop and remove
-        run: |
-          set -euo pipefail
-          mkdir out
+          file="titus_${VERSION}-1_${ARCH}.deb"
+          cmp "kit/installers/$file" "dist/$file"
           docker run --rm --network none -v "$PWD/kit:/kit:ro" -w /kit \
-            -v "$PWD/packaging/debian.sh:/package.sh:ro" -v "$PWD/out:/out" \
-            -e ARCH -e VERSION -e SOURCE_DATE_EPOCH=1798706145 debian:trixie-slim sh -ec '
+            -e ARCH -e VERSION debian:trixie-slim sh -ec '
               test "$(dpkg --print-architecture)" = "$ARCH"
-              file="/out/titus_${VERSION}-1_${ARCH}.deb"
-              sh /package.sh "$file"
-              dpkg -i "$file"
+              apt-get install -y "/kit/installers/titus_${VERSION}-1_${ARCH}.deb"
               cmp bin/titus /usr/bin/titus
               diff -qr lib/titus /usr/lib/titus
               cd /tmp
               test "$(titus --version)" = "TITUS $VERSION"
               test "$(titus play </kit/examples/invoice.titus)" = 1480
               titus demo shop
-              dpkg -r titus
+              apt-get remove -y titus
               test ! -e /usr/bin/titus'
-      - name: Test the exact container to publish
+      - name: Save the exact tested container for the release job
         run: |
           set -euo pipefail
           sh deploy/test-container.sh "titus:$ARCH" kit
           test "$(docker image inspect -f '{{.Architecture}}' "titus:$ARCH")" = "$ARCH"
-          if [[ -z "$AMD64$ARM64" ]]; then
-            docker save "titus:$ARCH" -o "out/$ARCH.tar"
-          else
-            # Verify public access and the exact binary payload before reuse.
-            digest=$AMD64
-            if [[ "$ARCH" == arm64 ]]; then digest=$ARM64; fi
-            ref="$IMAGE@$digest"
-            docker pull "$ref"
-            test "$(docker image inspect -f '{{.Architecture}}' "$ref")" = "$ARCH"
-            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$REVISION"
-            container=$(docker create "$ref")
-            trap 'docker rm "$container"' EXIT
-            docker cp "$container:/usr/local/bin/titus" /tmp/titus-bin
-            docker cp "$container:/usr/local/lib/titus" /tmp/titus-lib
-            cmp kit/bin/titus /tmp/titus-bin
-            diff -qr kit/lib/titus /tmp/titus-lib
-            docker run --rm --network none "$ref" demo shop
-            docker buildx imagetools create --dry-run "$IMAGE@$AMD64" "$IMAGE@$ARM64"
-          fi
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "titus:$ARCH")" = "$GITHUB_SHA"
+          docker save "titus:$ARCH" -o "$ARCH.tar"
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-package-${{ matrix.arch }}
-          path: out/
+          name: linux-image-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.tar
           retention-days: 3
           if-no-files-found: error
 
-  container:
-    name: Publish the tested multi-platform image
-    needs: test
-    if: github.repository == 'ddemangel/TITUS' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+  arch:
+    if: inputs.candidate
+    name: Build and install the Arch Linux x64 package
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: linux-package-*
-          merge-multiple: true
-      - name: Link to TITUS and publish both architectures under one tag
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - *download
+      - name: Build offline as a non-root user and exercise pacman
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          # Preserve the OCI labels on each image. Docker manifest lists do
-          # not support index annotations. Assemble only by immutable digest.
-          if [[ -z "$AMD64$ARM64" ]]; then
-            for arch in amd64 arm64; do
-              docker load -i "$arch.tar"
-              tag="$IMAGE:$VERSION-$arch"
-              docker tag "titus:$arch" "$tag"
-              docker push "$tag"
-              digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$tag" | cut -d@ -f2)
-              if [[ "$arch" == amd64 ]]; then AMD64=$digest; else ARM64=$digest; fi
-            done
-          fi
-          sources=("$IMAGE@$AMD64" "$IMAGE@$ARM64")
-          docker buildx imagetools create --dry-run "${sources[@]}"
-          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "${sources[@]}"
-          docker logout ghcr.io
-          trap - EXIT
-          for tag in "$VERSION" latest; do
-            docker buildx imagetools inspect --raw "$IMAGE:$tag" > "$tag.json"
-            jq -e --arg amd "$AMD64" --arg arm "$ARM64" '
-              (.manifests | length) == 2 and
-              any(.manifests[]; .platform.os=="linux" and .platform.architecture=="amd64" and .digest==$amd) and
-              any(.manifests[]; .platform.os=="linux" and .platform.architecture=="arm64" and .digest==$arm)' "$tag.json"
-          done
-          cmp "$VERSION.json" latest.json
-          docker buildx imagetools inspect "$IMAGE:$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
-          docker run --rm --network none "$IMAGE:$VERSION" --version
+          mkdir out
+          docker run --rm --network none -v "$PWD/dist:/in:ro" -v "$PWD/out:/out" \
+            -e VERSION archlinux:base-devel bash -euc '
+              useradd -m builder
+              cd /home/builder
+              kit="TITUS-$VERSION-linux-x86_64"
+              cp /in/PKGBUILD "/in/$kit.tar.gz" .
+              chown builder PKGBUILD "$kit.tar.gz"
+              packager="TITUS CI <30856476+ddemangel@users.noreply.github.com>"
+              runuser -u builder -- env PACKAGER="$packager" makepkg --noconfirm
+              file="titus-bin-$VERSION-1-x86_64.pkg.tar.zst"
+              bsdtar -xOf "$file" .PKGINFO | grep -Fx "packager = $packager"
+              pacman -U --noconfirm "./$file"
+              cmp "src/$kit/bin/titus" /usr/bin/titus
+              diff -qr "src/$kit/lib/titus" /usr/lib/titus
+              test "$(titus --version)" = "TITUS $VERSION"
+              test "$(titus play <"src/$kit/examples/invoice.titus")" = 1480
+              titus demo shop
+              pacman -R --noconfirm titus-bin
+              test ! -e /usr/bin/titus
+              cp "$file" /out/'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arch-linux-x86_64
+          path: out/*.pkg.tar.zst
+          retention-days: 7
+          if-no-files-found: error
 
-  debian:
-    name: Attach Debian packages and verify downloads
-    needs: test
-    if: github.repository == 'ddemangel/TITUS' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    permissions:
-      contents: write
+  homebrew:
+    name: Homebrew on ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 12
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: linux-package-*
-          merge-multiple: true
-      - name: Add only new files to the existing release
+      - *checkout
+      - *download
+      - name: Install through a tap and run a native program
         env:
-          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate && 'true' || 'false' }}
         run: |
           set -euo pipefail
-          tag="v$VERSION"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$REVISION"
-          files=("titus_${VERSION}-1_amd64.deb" "titus_${VERSION}-1_arm64.deb")
-          sha256sum "${files[@]}" > SHA256SUMS-deb
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > existing
-          for file in "${files[@]}" SHA256SUMS-deb; do
-            if ! grep -Fxq "$file" existing; then
-              gh release upload "$tag" "$file" -R "$GITHUB_REPOSITORY"
-            fi
-            gh release download "$tag" -p "$file" -D verify -R "$GITHUB_REPOSITORY"
-            cmp "$file" "verify/$file"
-          done
-          cd verify
-          sha256sum -c SHA256SUMS-deb
+          formula=ddemangel/titus/titus
+          tap="$RUNNER_TEMP/titus-tap"
+          mkdir -p "$tap/Formula"
+          if [[ "$CANDIDATE" == true ]]; then
+            cp dist/titus.rb "$tap/Formula/"
+          else
+            cp Formula/titus.rb "$tap/Formula/"
+          fi
+          git -C "$tap" init -q
+          git -C "$tap" add Formula
+          git -C "$tap" -c user.email=ci@localhost -c user.name=CI commit -qm "Test TITUS"
+          brew tap ddemangel/titus "file://$tap"
+          if brew command trust >/dev/null 2>&1; then brew trust --formula "$formula"; fi
+          if [[ "$CANDIDATE" == true ]]; then
+            # Warm the download cache with the exact bytes before publication.
+            cache=$(brew --cache --formula "$formula")
+            mkdir -p "$(dirname "$cache")"
+            cp "dist/TITUS-$VERSION-macos-$(uname -m).tar.gz" "$cache"
+          fi
+          brew install --formula "$formula"
+          test "$(titus --version)" = "TITUS $VERSION"
+          brew test "$formula"
+          titus demo shop
+          brew uninstall "$formula"
+
+  scoop:
+    name: Scoop on Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - *checkout
+      - *download
+      - uses: actions/checkout@v6
+        with:
+          repository: ScoopInstaller/Scoop
+          ref: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f # v0.6.0
+          path: test-scoop/apps/scoop/current
+          persist-credentials: false
+      - name: Install through a bucket and run the Windows shim
+        shell: pwsh
+        env:
+          CANDIDATE: ${{ inputs.candidate && 'true' || 'false' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SCOOP = "$env:GITHUB_WORKSPACE\test-scoop"
+          $core = "$env:SCOOP\apps\scoop\current"
+          $scoop = "$core\bin\scoop.ps1"
+          $repo = "$env:RUNNER_TEMP\titus-test"
+          New-Item -ItemType Directory -Force "$repo\bucket", "$env:SCOOP\buckets", "$env:SCOOP\cache", "$env:SCOOP\shims" | Out-Null
+          if ($env:CANDIDATE -eq 'true') {
+            Copy-Item dist\titus.json "$repo\bucket"
+            $manifest = Get-Content dist\titus.json -Raw | ConvertFrom-Json
+            . "$core\lib\core.ps1"
+            $file = cache_path 'titus' $manifest.version $manifest.architecture.'64bit'.url
+            Copy-Item "dist\TITUS-$env:VERSION-windows-x86_64.zip" $file
+          } else {
+            Copy-Item bucket\titus.json "$repo\bucket"
+          }
+          git -C $repo init -q
+          git -C $repo add bucket
+          git -C $repo -c user.email=ci@localhost -c user.name=CI commit -qm 'Test TITUS'
+          & $scoop bucket add titus ([uri]$repo).AbsoluteUri
+          if ($LASTEXITCODE -ne 0) { throw 'Bucket registration failed' }
+          & $scoop install --no-update-scoop titus/titus
+          if ($LASTEXITCODE -ne 0) { throw 'Scoop installation failed' }
+          $env:PATH = "$env:SCOOP\shims;$env:PATH"
+          if ((titus --version) -ne "TITUS $env:VERSION") { throw 'Bad version' }
+          titus build examples/invoice.titus -o basket.exe
+          if ($LASTEXITCODE -ne 0 -or (.\basket.exe) -ne '1480') { throw 'Bad basket' }
+          titus demo shop
+          if ($LASTEXITCODE -ne 0) { throw 'Shop failed' }
+          & $scoop uninstall titus
+          if ($LASTEXITCODE -ne 0) { throw 'Scoop removal failed' }

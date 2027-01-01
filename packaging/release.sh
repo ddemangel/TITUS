@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from a clean checkout after the five native CI jobs and offline browser tests.
 set -euo pipefail
-stem=TITUS-0.15.0
+stem=TITUS-0.15.1
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 out=$PWD/dist
@@ -54,7 +54,12 @@ for dir in source linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_
     tar -tzf "$out/$name.tar.gz" >/dev/null
   fi
 done
+# The stand-alone .deb files must be identical to those in the portable kits.
+cp platforms/linux-x86_64/installers/titus_0.15.1-1_amd64.deb "$out/"
+cp platforms/linux-arm64/installers/titus_0.15.1-1_arm64.deb "$out/"
+bash packaging/managers.sh "$out"
 cd "$out"
-sha256sum *.tar.gz *.zip >SHA256SUMS
+sha256sum *.deb > SHA256SUMS-deb
+sha256sum *.tar.gz *.zip *.deb titus.rb titus.json PKGBUILD > SHA256SUMS
 sha256sum -c SHA256SUMS
-test "$(wc -l <SHA256SUMS)" -eq 6
+test "$(wc -l <SHA256SUMS)" -eq 11

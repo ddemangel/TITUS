@@ -1,6 +1,9 @@
 # Changements
 
-## Sur main, après la 0.15.0
+## [0.15.1](docs/RELEASE_0.15.1.md) · 1ᵉʳ janvier 2027
+
+- Le [guide d’installation](docs/deploy.md#français) couvre Homebrew pour les deux architectures Mac, Scoop pour Windows x64 et pacman pour Arch Linux x64.
+- Les paquets Debian 13 et les images Docker reprennent les mêmes exécutables que les archives Linux x64 et ARM64. Les tests de la boutique précèdent la mise à jour de `latest`.
 
 - Un lot de signatures, de vérifications, de chiffrements ou de déchiffrements qui tient sur un seul travailleur évite normalement la création d’un fil supplémentaire. Si un déchiffrement échoue, le lot entier est rejeté.
 - Lors de la première création de clés, le moteur peut éviter de charger les textes d’erreurs internes d’OpenSSL. Les diagnostics TITUS sont conservés.

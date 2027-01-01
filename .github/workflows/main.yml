@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+env:
+  VERSION: 0.15.1
+  IMAGE: ghcr.io/ddemangel/titus
+
 jobs:
   checks:
     uses: ./.github/workflows/action.yml
@@ -67,12 +71,12 @@ jobs:
           exit 1
 
   release:
-    name: Publish TITUS 0.15.0 and verify Latest
+    name: Publish TITUS 0.15.1 and verify Latest
     needs: [checks, scanning]
     if: >-
       github.repository == 'ddemangel/TITUS' &&
       github.ref == 'refs/heads/main' &&
-      startsWith(github.event.head_commit.message, 'Release TITUS 0.15.0 (')
+      startsWith(github.event.head_commit.message, 'Release TITUS 0.15.1 (')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -84,7 +88,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: titus-native-0.15.0
+          name: titus-native-0.15.1
+          path: dist/
+      - uses: actions/download-artifact@v8
+        with:
+          name: arch-linux-x86_64
           path: dist/
       - name: Publish the checked main commit
         shell: bash
@@ -93,30 +101,147 @@ jobs:
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          tag=v0.15.0
+          tag=v0.15.1
           test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(ls -A dist | wc -l)" -eq 7
-          (cd dist && sha256sum -c SHA256SUMS)
+          test "$(ls -A dist | wc -l)" -eq 14
+          (
+            cd dist
+            sha256sum "titus-bin-$VERSION-1-x86_64.pkg.tar.zst" >> SHA256SUMS
+            test "$(wc -l < SHA256SUMS)" -eq 12
+            sha256sum -c SHA256SUMS
+            sha256sum -c SHA256SUMS-deb
+          )
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api "$repo/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --latest --title "TITUS 0.15.0" \
-              --notes-file docs/RELEASE_0.15.0.md dist/*.tar.gz dist/*.zip dist/SHA256SUMS
+              --latest --title "TITUS 0.15.1" \
+              --notes-file docs/RELEASE_0.15.1.md dist/*
           fi
           test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           gh api "$repo/releases/tags/$tag" | jq -e '
-            (.prerelease | not) and (.draft | not) and (.assets | length == 7)
+            (.prerelease | not) and (.draft | not) and (.assets | length == 14)
             and all(.assets[]; .state == "uploaded" and .size > 0)'
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir verified
           diff -qr dist verified
           for attempt in {1..12}; do
             if gh api "$repo/releases/latest" | jq -e --arg tag "$tag" '
               .tag_name == $tag and (.prerelease | not) and (.draft | not)
-              and (.assets | length == 7)' >/dev/null; then
-              echo "Latest verified: $tag at $GITHUB_SHA, five native archives, sources and checksums all identical" | tee -a "$GITHUB_STEP_SUMMARY"
+              and (.assets | length == 14)' >/dev/null; then
+              echo "Latest verified: $tag at $GITHUB_SHA, all 14 downloads identical" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 5
           done
           echo "::error::GitHub Latest does not match $tag"
           exit 1
+
+  container:
+    name: Publish the tested Docker images by digest
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      amd64: ${{ steps.push.outputs.amd64 }}
+      arm64: ${{ steps.push.outputs.arm64 }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-image-*
+          merge-multiple: true
+      - name: Push only images built and tested on the release commit
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$GITHUB_SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          sources=()
+          for arch in amd64 arm64; do
+            docker load -i "$arch.tar"
+            local_image="titus:$arch"
+            test "$(docker image inspect -f '{{.Architecture}}' "$local_image")" = "$arch"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$local_image")" = "$GITHUB_SHA"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$local_image")" = "$VERSION"
+            tag="$IMAGE:$VERSION-$arch"
+            docker tag "$local_image" "$tag"
+            docker push "$tag" | tee "$arch.log"
+            digest=$(awk '$2=="digest:" {print $3}' "$arch.log")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            sources+=("$IMAGE@$digest")
+            echo "$arch=$digest" >> "$GITHUB_OUTPUT"
+          done
+          docker buildx imagetools create --dry-run "${sources[@]}"
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "${sources[@]}"
+
+  pull:
+    name: Test the public image on ${{ matrix.arch }} without login
+    needs: container
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: ubuntu-24.04, arch: amd64, kit: x86_64 }
+          - { host: ubuntu-24.04-arm, arch: arm64, kit: arm64 }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: titus-native-0.15.1
+      - name: Check image payload against the published kit and run the shop
+        env:
+          ARCH: ${{ matrix.arch }}
+          KIT: ${{ matrix.kit }}
+        run: |
+          set -euo pipefail
+          sha256sum --quiet -c SHA256SUMS
+          root="TITUS-$VERSION-linux-$KIT"
+          tar -xzf "$root.tar.gz"
+          ref="$IMAGE:$VERSION"
+          docker pull "$ref"
+          test "$(docker image inspect -f '{{.Architecture}}' "$ref")" = "$ARCH"
+          container=$(docker create "$ref")
+          trap 'docker rm "$container"' EXIT
+          docker cp "$container:/usr/local/bin/titus" /tmp/titus-bin
+          docker cp "$container:/usr/local/lib/titus" /tmp/titus-lib
+          cmp "$root/bin/titus" /tmp/titus-bin
+          diff -qr "$root/lib/titus" /tmp/titus-lib
+          test "$(docker run --rm --network none "$ref" --version)" = "TITUS $VERSION"
+          docker run --rm --network none "$ref" demo shop
+
+  latest:
+    name: Promote the verified multi-platform image to latest
+    needs: [container, pull]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check both registries before promoting the exact tested manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AMD64: ${{ needs.container.outputs.amd64 }}
+          ARM64: ${{ needs.container.outputs.arm64 }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v$VERSION"
+          docker buildx imagetools inspect --raw "$IMAGE:$VERSION" > version.json
+          jq -e --arg amd "$AMD64" --arg arm "$ARM64" '
+            (.manifests | length) == 2 and
+            any(.manifests[]; .platform.os=="linux" and .platform.architecture=="amd64" and .digest==$amd) and
+            any(.manifests[]; .platform.os=="linux" and .platform.architecture=="arm64" and .digest==$arm)' version.json
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          docker logout ghcr.io
+          trap - EXIT
+          docker buildx imagetools inspect --raw "$IMAGE:latest" > latest.json
+          cmp version.json latest.json
+          docker buildx imagetools inspect "$IMAGE:latest" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(docker run --rm --network none "$IMAGE:latest" --version)" = "TITUS $VERSION"
