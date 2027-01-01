@@ -1,4 +1,4 @@
-# TITUS 0.15.0 · Platforms / Plateformes
+# TITUS 0.15.1 · Platforms / Plateformes
 
 [API](api.md) · [Deployment / Déploiement](deploy.md) · [CI](https://github.com/ddemangel/TITUS/actions)
 
@@ -8,8 +8,9 @@
 |---|---|
 | Linux x86-64 | Debian 13. Direct native, C11, interpreter and LLVM AOT. The optional LLVM path requires system development packages. AVX2 kernels check CPU support separately. |
 | Linux ARM64 | Debian 13. Native build, interpreter, C11 and LLVM IR output. |
-| macOS Intel and Apple Silicon | Separate native kits. C11 needs the Apple tools and Homebrew OpenSSL. Use the correct processor architecture. No Developer ID or notarization. |
-| Windows x64 | UCRT64 native build. C11 requires a matching GCC installation. No publisher signature. |
+| Arch Linux x86-64 | Local `titus-bin` package built from the Linux x64 kit. Direct build, CLI and shop tested with pacman. |
+| macOS Intel and Apple Silicon | Homebrew or separate native kits. C11 needs the Apple tools and Homebrew OpenSSL. Use the correct processor architecture. No Developer ID or notarization. |
+| Windows x64 | Scoop or a portable UCRT64 native build. C11 requires a matching GCC installation. No publisher signature. |
 
 Keep matching compiler and runtime files together. The 15-D01 and 15-S01 formats replace older kits. Direct builds embed the runtime and resolved resource paths. Each platform can emit IR. The integrated LLVM object builder targets Linux x86-64 applications. Self-hosting continues through C and direct native compilation.
 
@@ -25,8 +26,9 @@ Si le fournisseur ne peut pas dupliquer une clé privée, un seul fil traite la 
 |---|---|
 | Linux x86-64 | Debian 13. Natif direct, C11, interprétation et LLVM AOT. La cible LLVM facultative demande les bibliothèques de développement du système. Les noyaux AVX2 vérifient séparément le processeur. |
 | Linux ARM64 | Debian 13. Compilation native, interprétation, C11 et émission LLVM IR. |
-| macOS Intel et Apple Silicon | Deux kits natifs. C11 nécessite les outils Apple et OpenSSL via Homebrew. Choisis l’architecture adaptée. Sans Developer ID ni notarisation. |
-| Windows x64 | Construction native UCRT64. C11 nécessite une installation compatible de GCC. Sans signature de distribution. |
+| Arch Linux x86-64 | Paquet local `titus-bin` issu du kit Linux x64. Compilation directe, commande et boutique testées avec pacman. |
+| macOS Intel et Apple Silicon | Homebrew ou deux kits natifs. C11 nécessite les outils Apple et OpenSSL via Homebrew. Choisis l’architecture adaptée. Sans Developer ID ni notarisation. |
+| Windows x64 | Scoop ou kit portable UCRT64. C11 nécessite une installation compatible de GCC. Sans signature de distribution. |
 
 Garde le compilateur et ses bibliothèques ensemble. Les formats 15-D01 et 15-S01 remplacent les anciens kits. Le mode direct incorpore le moteur et les chemins résolus. Chaque plateforme peut produire du code LLVM IR. La compilation intégrée de ce code cible les applications Linux x86-64. Le compilateur se reconstruit toujours par C et par génération native directe.
 

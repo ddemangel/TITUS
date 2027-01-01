@@ -20,6 +20,8 @@ function convert(input){
   const html = execFileSync('pandoc',['--from=gfm','--to=html5','--wrap=none','--no-highlight'], {input,encoding:'utf8'})
   return html.replaceAll('<table>', '<div class="scroll"><table>').replaceAll('</table>', '</table></div>')
     .replaceAll('href="deploy.md"', 'href="#secrets"')
+    .replaceAll('href="#debian-13-and-docker"', 'href="#en-linux"')
+    .replaceAll('href="#debian-13-et-docker"', 'href="#fr-linux"')
     .replaceAll('href="index.html"', 'href="#start"')
 }
 function page(lang){
@@ -39,7 +41,7 @@ function page(lang){
     const line=md.indexOf('\n')
     return part(ids[i],group,md.slice(0,line),convert(md.slice(line)))
   }).join('')
-  if (api.length!==5 || deploy.length!==5) throw Error('Update the manual section list')
+  if (api.length!==5 || deploy.length!==7) throw Error('Update the manual section list')
   const demo = sample.map(([file,a,b],i) => {
     const name=path.basename(file)
     return '<details'+(!i?' open':'')+'><summary>'+t(a,b)+'</summary><div class="file"><b>'+name+'</b><button type="button" class="save" data-file="'+name+'">'+t('Enregistrer','Save file')+' ↓</button></div><pre><code>'+esc(read(file))+'</code></pre></details>'
@@ -52,7 +54,7 @@ function page(lang){
     part('start',quick,t('Essayer TITUS','Try TITUS'),start)+
     part('syntax',quick,t('Écrire un programme','Write a program'),convert(api[0]))+
     items(api,['cli','data','errors','sql'],ref)+
-    items(deploy,['install','secrets','http','isolation'],ops)+
+    items(deploy,['install','managers','linux','secrets','http','isolation'],ops)+
     part('platforms',about,t('Plateformes et limites','Platforms and limits'),convert(status))+
     part('links',about,t('Références','References'),convert(sources+'\n\n### GitHub Linguist\n\n'+linguist[fr?1:0]))+'</div>'
 }

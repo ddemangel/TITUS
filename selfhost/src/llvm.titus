@@ -290,4 +290,4 @@ function generateIR(app)
   irLine(u, "ret i32 0")
   append(u.lines, "}}")
   nl = zChar(10)
-  return "; TITUS 0.15.0" + nl + zGlue(u.constants, nl) + nl + zGlue(u.declarations, nl) + nl + zGlue(u.lines, nl) + nl
+  return "; TITUS 0.15.1" + nl + zGlue(u.constants, nl) + nl + zGlue(u.declarations, nl) + nl + zGlue(u.lines, nl) + nl

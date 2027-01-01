@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-image=${1:-titus:0.15.0}
+image=${1:-titus:0.15.1}
 kit=${2:-selfhost/build/packed}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -13,7 +13,7 @@ isolated(){
       --pids-limit 32 --memory 256m --cpus 1 "$image" "$@"
 }
 test "$(docker image inspect -f '{{.Config.User}}' "$image")" = 65532:65532
-test "$(isolated --version)" = "TITUS 0.15.0"
+test "$(isolated --version)" = "TITUS 0.15.1"
 test "$(isolated <examples/invoice.titus)" = 1480
 isolated demo stock > "$tmp/stock.actual"
 cmp "$tmp/stock.actual" selfhost/tests/expected/app-stock.txt

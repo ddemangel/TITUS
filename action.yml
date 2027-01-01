@@ -31,8 +31,8 @@ runs:
         if ! test -f "$root/${cli#*/}"; then
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
-          url='https://github.com/ddemangel/TITUS/releases/download/v0.15.0'
-          folder="TITUS-0.15.0-$host"
+          url='https://github.com/ddemangel/TITUS/releases/download/v0.15.1'
+          folder="TITUS-0.15.1-$host"
           archive="$folder.tar.gz"
           if [[ $host == windows-* ]]; then archive="$folder.zip"; fi
           (

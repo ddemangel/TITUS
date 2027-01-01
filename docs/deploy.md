@@ -18,6 +18,43 @@ Extract the entire kit to a fresh folder. Keep `bin` and `lib` together. From th
 - **Windows x64.** Run the portable EXE directly. In the extracted tree, `packaging/install-windows.ps1` copies the kit to a new versioned folder below LocalAppData, checks the version and runs the stock example. No PATH change is needed. Native source builds use MSYS2 UCRT64, GCC, OpenSSL 3.5+, SQLite and zlib. Run `sh selfhost/desktop/build.sh` from the repository root.
 - A direct build uses its local native kit. The optional C11 route needs the matching compiler, headers and development libraries. On Mac the link step looks for the Homebrew static OpenSSL library under `/opt/homebrew`. On Windows use the UCRT64 GCC directory on a trusted PATH. Build each target on its intended machine.
 
+### Homebrew, Scoop and Arch Linux
+
+**Mac with Homebrew.** Add this project's tap once. The formula selects the Intel or Apple Silicon archive and checks its SHA-256. Run `brew update && brew upgrade ddemangel/titus/titus` to upgrade.
+
+```sh
+brew tap ddemangel/titus https://github.com/ddemangel/TITUS.git
+brew install ddemangel/titus/titus
+titus --version
+titus demo shop
+```
+
+**Windows x64 with Scoop and Git.** Add the project's bucket once in PowerShell. Use `scoop update` followed by `scoop update titus` for upgrades. The shim exposes the compiler on your PATH.
+
+```powershell
+scoop bucket add titus https://github.com/ddemangel/TITUS.git
+scoop install titus/titus
+titus --version
+titus demo shop
+```
+
+**Arch Linux x64.** Run in a new directory. This is a local package. Use the same procedure with the next release for updates. The [PKGBUILD](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/PKGBUILD) is available for inspection or rebuilding. There is no AUR registration.
+
+```sh
+(
+  set -eu
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file=titus-bin-0.15.1-1-x86_64.pkg.tar.zst
+  curl -fLO "$base/$file"
+  curl -fLO "$base/SHA256SUMS"
+  sha256sum --check --ignore-missing SHA256SUMS
+  sudo pacman -U "./$file"
+  titus demo shop
+)
+```
+
+Rebuild native applications after updating the compiler. To remove the installation, use `brew uninstall ddemangel/titus/titus`, `scoop uninstall titus` or `sudo pacman -R titus-bin`.
+
 ### Debian 13 and Docker
 
 **Install the CLI.** Run this in a fresh directory with `curl` installed. It selects the package for the host, verifies the download and asks APT to install it system-wide. Use `sudo apt remove titus` to uninstall.
@@ -27,8 +64,8 @@ Extract the entire kit to a fresh folder. Keep `bin` and `lib` together. From th
   set -eu
   arch=$(dpkg --print-architecture)
   case "$arch" in amd64|arm64) ;; *) echo "amd64 / arm64" >&2; exit 1 ;; esac
-  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.0
-  file="titus_0.15.0-1_${arch}.deb"
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file="titus_0.15.1-1_${arch}.deb"
   curl -fLO "$base/$file"
   curl -fLO "$base/SHA256SUMS-deb"
   sha256sum --check --ignore-missing SHA256SUMS-deb
@@ -41,11 +78,11 @@ Extract the entire kit to a fresh folder. Keep `bin` and `lib` together. From th
 **Run with Docker.** The [GitHub package](https://github.com/users/ddemangel/packages/container/package/titus) uses the same published compiler. The first example prints `1480`. The shop uses loopback inside the container and discards its temporary database on exit.
 
 ```sh
-printf 'print dot([2, 1], [650, 180])\n' | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.0
-docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+printf 'print dot([2, 1], [650, 180])\n' | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.1
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop
 ```
 
-The [package workflow](../.github/workflows/packages.yml) checks the pinned release archive on each architecture. Only the main branch can publish. The Debian revision `-1` identifies the packaging. The compiler stays at `0.15.0`.
+The [package tests](https://github.com/ddemangel/TITUS/blob/v0.15.1/.github/workflows/packages.yml) compare the installed files to the corresponding release kit. The Debian revision `-1` identifies the packaging. This local installation does not add an APT repository.
 
 ### Secret files
 
@@ -100,6 +137,43 @@ Extrais tout le kit dans un nouveau dossier. Garde `bin` et `lib` ensemble. Lanc
 - **Windows x64.** Lance directement l’exécutable de l’archive. Dans le dossier extrait, `packaging/install-windows.ps1` copie le kit dans un nouveau répertoire versionné sous LocalAppData, vérifie la version et lance le stock. Le script conserve le PATH. Pour reconstruire, utilise MSYS2 UCRT64, GCC, OpenSSL 3.5 ou supérieur, SQLite et zlib. Lance `sh selfhost/desktop/build.sh` depuis la racine du dépôt.
 - La compilation directe utilise le kit local. Le mode C11 demande un compilateur et les bibliothèques de développement compatibles. Sur Mac, la liaison cherche la bibliothèque statique OpenSSL de Homebrew sous `/opt/homebrew`. Sous Windows, place GCC UCRT64 dans un PATH de confiance. Compile sur la machine cible.
 
+### Homebrew, Scoop et Arch Linux
+
+**Mac avec Homebrew.** Ajoute le dépôt du projet une seule fois. La formule choisit l’archive Intel ou Apple Silicon et vérifie son empreinte SHA-256. Pour mettre à jour, utilise `brew update && brew upgrade ddemangel/titus/titus`.
+
+```sh
+brew tap ddemangel/titus https://github.com/ddemangel/TITUS.git
+brew install ddemangel/titus/titus
+titus --version
+titus demo shop
+```
+
+**Windows x64 avec Scoop et Git.** Ajoute le dépôt du projet une seule fois dans PowerShell. Pour mettre à jour, lance `scoop update` puis `scoop update titus`. Scoop rend la commande `titus` accessible dans le terminal.
+
+```powershell
+scoop bucket add titus https://github.com/ddemangel/TITUS.git
+scoop install titus/titus
+titus --version
+titus demo shop
+```
+
+**Arch Linux x64.** Exécute ces commandes dans un dossier vide. Le paquet s’installe localement. Pour le mettre à jour, reprends la procédure avec la prochaine version. Le [PKGBUILD](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/PKGBUILD) permet de consulter la recette et de reconstruire le paquet. Il n’y a pas d’inscription à l’AUR.
+
+```sh
+(
+  set -eu
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file=titus-bin-0.15.1-1-x86_64.pkg.tar.zst
+  curl -fLO "$base/$file"
+  curl -fLO "$base/SHA256SUMS"
+  sha256sum --check --ignore-missing SHA256SUMS
+  sudo pacman -U "./$file"
+  titus demo shop
+)
+```
+
+Après la mise à jour du compilateur, recompile tes applications natives. Pour désinstaller TITUS, utilise `brew uninstall ddemangel/titus/titus`, `scoop uninstall titus` ou `sudo pacman -R titus-bin`.
+
 ### Debian 13 et Docker
 
 **Installer le compilateur.** Exécute ce bloc dans un dossier vide avec `curl` installé. Il sélectionne le paquet adapté, vérifie le téléchargement et demande à APT de l’installer pour tous les utilisateurs. Pour désinstaller TITUS, utilise `sudo apt remove titus`.
@@ -109,8 +183,8 @@ Extrais tout le kit dans un nouveau dossier. Garde `bin` et `lib` ensemble. Lanc
   set -eu
   arch=$(dpkg --print-architecture)
   case "$arch" in amd64|arm64) ;; *) echo "amd64 / arm64" >&2; exit 1 ;; esac
-  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.0
-  file="titus_0.15.0-1_${arch}.deb"
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file="titus_0.15.1-1_${arch}.deb"
   curl -fLO "$base/$file"
   curl -fLO "$base/SHA256SUMS-deb"
   sha256sum --check --ignore-missing SHA256SUMS-deb
@@ -123,11 +197,11 @@ Extrais tout le kit dans un nouveau dossier. Garde `bin` et `lib` ensemble. Lanc
 **Essayer avec Docker.** Le [paquet GitHub](https://github.com/users/ddemangel/packages/container/package/titus) utilise le même compilateur publié. Le premier exemple affiche `1480`. La boutique communique en local dans le conteneur et supprime sa base temporaire en quittant.
 
 ```sh
-printf 'print dot([2, 1], [650, 180])\n' | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.0
-docker run --rm --network none ghcr.io/ddemangel/titus:0.15.0 demo shop
+printf 'print dot([2, 1], [650, 180])\n' | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.1
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop
 ```
 
-Le [workflow de publication](../.github/workflows/packages.yml) vérifie l’empreinte de l’archive de chaque architecture. Seule la branche main peut publier. La révision Debian `-1` identifie le conditionnement du paquet. Le compilateur reste en version `0.15.0`.
+Les [tests des paquets](https://github.com/ddemangel/TITUS/blob/v0.15.1/.github/workflows/packages.yml) comparent les fichiers installés au kit de la même architecture. La révision Debian `-1` identifie le conditionnement du paquet. Cette installation locale n’ajoute aucun dépôt APT.
 
 ### Fichiers secrets
 

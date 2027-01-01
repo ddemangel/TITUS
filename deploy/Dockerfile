@@ -4,7 +4,7 @@ ARG REVISION
 LABEL org.opencontainers.image.source="https://github.com/ddemangel/TITUS" \
       org.opencontainers.image.title="TITUS" \
       org.opencontainers.image.description="Native TITUS compiler and CLI with SQLite, signed orders and local demos" \
-      org.opencontainers.image.version="0.15.0" \
+      org.opencontainers.image.version="0.15.1" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.licenses="MIT"
 COPY bin/titus /usr/local/bin/titus

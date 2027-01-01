@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>TITUS 0.15.0 · Manuel / Manual</title>
+<title>TITUS 0.15.1 · Manuel / Manual</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#142d40;background:#f9faf7;font:16px/1.65 system-ui,sans-serif}
 header{background:#102e40;color:#effbf9}header>div,#wrap{max-width:1220px;margin:auto;padding:0 4vw}
@@ -31,7 +31,7 @@ th,td{border-bottom:1px solid #cfdddc;padding:12px;vertical-align:top}th{backgro
 @media(max-width:780px){pre{white-space:pre-wrap;overflow-wrap:anywhere}#wrap{display:block}aside{position:static;padding:18px 0 0}nav{display:flex;gap:4px;overflow:auto;padding:10px 0}nav b,#title{display:none}nav a{white-space:nowrap;background:#ecf0ee}main{padding-top:15px}th,td{padding:9px;font-size:14px}td code{font-size:13px}header>div{min-height:60px}}
 @media print{aside,header,button{display:none}#wrap{display:block}main{padding:0}article[hidden]{display:block}pre{white-space:pre-wrap}}
 </style></head>
-<body><header><div><a id="brand" href="#fr-start">TITUS</a><span class="ver">0.15.0</span><span id="title">Manuel hors ligne</span>
+<body><header><div><a id="brand" href="#fr-start">TITUS</a><span class="ver">0.15.1</span><span id="title">Manuel hors ligne</span>
 <div class="lang"><a lang="fr" data-lang="fr" href="#fr-start">FR</a><a lang="en" data-lang="en" href="#en-start">EN</a></div></div></header>
 <div id="wrap"><aside><input type="search" autocomplete="off" placeholder="Rechercher une commande…" aria-label="Recherche"><div id="counter" role="status"></div><nav></nav></aside>
 <main><p id="empty" hidden></p><div lang="fr" class="book"><article data-id="start" data-group="Premiers pas"><div class="kicker">Premiers pas</div><h2>Essayer TITUS</h2><p class="lead">Choisis un exemple, enregistre son fichier dans le dossier du kit et lance-le dans ton terminal.</p><pre><code>./bin/titus run 01_sign_message.titus</code></pre><p>Dans PowerShell, utilise <code>.\bin\titus.exe run 01_sign_message.titus</code>. Le premier exemple affiche <code>True</code> puis <code>False</code>. La signature ne correspond plus au message modifié.</p><p class="notice">Le navigateur affiche le code. TITUS l’exécute sur ta machine. Utilise des données de test.</p><details open><summary>Signer un message</summary><div class="file"><b>01_sign_message.titus</b><button type="button" class="save" data-file="01_sign_message.titus">Enregistrer ↓</button></div><pre><code># Sign the approval. Keep the private key in memory.
@@ -198,7 +198,7 @@ for each index in range(0, 128)
   ensure(decrypt(rows[0].box, recipient.private) == order, &quot;different order&quot;)
   accepted = accepted + 1
 print accepted
-</code></pre></details><details><summary>Additionner une liste</summary><div class="file"><b>sum.titus</b><button type="button" class="save" data-file="sum.titus">Enregistrer ↓</button></div><pre><code># Materialise the list once. Each pass reads every value.
+</code></pre></details><details><summary>Additionner une liste</summary><div class="file"><b>sum.titus</b><button type="button" class="save" data-file="sum.titus">Enregistrer ↓</button></div><pre><code># Materialise the list once. Repeat the reduction without mutating the list.
 values = range(-16384, 16384)
 answer = 0
 for each pass in range(0, 256)
@@ -339,10 +339,11 @@ catch issue
   print &quot;dépassement&quot;
 print total([10, 4])</code></pre>
 <p>Le premier dépassement sur 64 bits interrompt la somme, même si le terme suivant aurait compensé cet écart. Le programme affiche <code>dépassement</code> puis <code>14</code>. <a href="../selfhost/tests/propagate.titus">Test complet</a></p>
-</article><article data-id="sql" data-group="Référence"><div class="kicker">Référence</div><h2>SQL, messages et clés</h2><p>Déclare <code>allow database "orders.db"</code> avant <code>db = database("orders.db")</code>. Utilise <code>":memory:"</code> pour des données temporaires. Commence un bloc par <code>db sql</code>, nomme les colonnes INTEGER ou TEXT et lie les valeurs avec <code>{name}</code>. Un reçu <code>once(db, scope, id)</code> distingue une opération nouvelle d’une répétition identique. Réutilise les mêmes identifiants pour les reprises. Chaque connexion conserve ses requêtes sur son fil d’exécution. <a href="../examples/quickstart/04_orders_with_signature.titus">Exemple</a></p>
+</article><article data-id="sql" data-group="Référence"><div class="kicker">Référence</div><h2>SQL, messages et clés</h2><p><code>sum</code> et <code>sum_squares</code> partagent un résultat valide par liste d’au moins 32 entiers. Une modification l’invalide. Le moteur réserve 32 emplacements aux requêtes SQL, identifiées par la connexion et le texte de la requête. Il peut remplacer la requête inactive la moins récemment utilisée. Les valeurs liées et les lignes sont renouvelées à chaque exécution. Les reçus internes utilisent des requêtes séparées.</p>
+<p>Déclare <code>allow database "orders.db"</code> avant <code>db = database("orders.db")</code>. Utilise <code>":memory:"</code> pour des données temporaires. Commence un bloc par <code>db sql</code>, nomme les colonnes INTEGER ou TEXT et lie les valeurs avec <code>{name}</code>. Un reçu <code>once(db, scope, id)</code> distingue une opération nouvelle d’une répétition identique. Réutilise les mêmes identifiants pour les reprises. Chaque connexion conserve ses requêtes sur son fil d’exécution. <a href="../examples/quickstart/04_orders_with_signature.titus">Exemple</a></p>
 <ul>
 <li><code>signing_keys()</code> et <code>encryption_keys()</code> produisent deux types de paires, avec <code>.private</code> et <code>.public</code>. Utilise <code>sign(message, private)</code>, <code>verify(message, proof, public)</code>, <code>encrypt(message, public)</code> et <code>decrypt(envelope, private)</code>. Le moteur emploie ML-DSA-65 et ML-KEM-768 via OpenSSL avec une enveloppe de chiffrement authentifiée. Vérifie séparément la provenance des clés publiques.</li>
-<li><code>sign_many</code>, <code>verify_many</code>, <code>encrypt_many</code> et <code>decrypt_many</code> reçoivent des listes, une clé et un nombre de travailleurs de 1 à 16. Pour la vérification, place les preuves après les messages. Limite de 65 536 messages par lot. <a href="../selfhost/tests/batch.titus">Exemple</a></li>
+<li><code>sign_many</code>, <code>verify_many</code>, <code>encrypt_many</code> et <code>decrypt_many</code> reçoivent des listes, une clé et un nombre de travailleurs de 1 à 16. Pour la vérification, place les preuves après les messages. Limite de 65 536 messages par lot. Dans la 0.15.1, le nombre de travailleurs est un maximum. Chaque bloc contient au plus huit messages. Avec un seul travailleur, le traitement reste normalement sur le fil appelant. Les résultats suivent l’ordre des entrées. Un échec du déchiffrement rejette le lot entier. <a href="../selfhost/tests/batch.titus">Exemple</a></li>
 <li><code>sha256(text)</code> et <code>file_sha256("file")</code> calculent une empreinte. La variante fichier exige une permission de lecture. <code>save_key("file", private)</code>, <code>load_signing_keys("file")</code> et <code>load_encryption_keys("file")</code> exigent une permission de clé et une <a href="#secrets">source de mot de passe</a>. <code>secret(x)</code> est un marqueur masqué qui ne conserve pas le secret.</li>
 <li><code>allow network "http://127.0.0.1:8765"</code> autorise cette origine précise. Utilise <code>get_json(url)</code>, <code>post_json(url, value)</code> ou leurs variantes <code>_async</code>. <code>wait(ticket)</code> consomme le résultat. <code>wait_any(tickets)</code> renvoie un indice prêt. <code>cancel(ticket)</code> ferme la requête locale. <code>get_json_many(urls)</code> et <code>get_json_stream(urls, width)</code> traitent plusieurs réponses. <a href="../titus/apps/api/client.titus">Client</a></li>
 <li><code>allow listen</code> et <code>serve_json(origin, handler, count)</code> ouvrent une écoute locale. Avec zéro, le serveur continue à servir. Le gestionnaire reçoit la méthode, le chemin et le corps JSON. Un enregistrement avec <code>status</code> et <code>data</code> fixe le statut HTTP. <a href="../titus/apps/api/server.titus">Serveur</a></li>
@@ -352,11 +353,51 @@ print total([10, 4])</code></pre>
 <pre class="sh"><code>./bin/titus run titus/apps/database/import.titus
 ./bin/titus run titus/apps/database/list.titus</code></pre>
 <ul>
-<li><strong>Linux x86-64.</strong> Le kit cible Debian 13. Depuis le dépôt reconstruit avec les fichiers compilés à la racine, <code>sh packaging/debian.sh</code> crée le paquet local. Utilise l’archive autonome si un autre programme occupe déjà <code>/usr/bin/titus</code>. Installer le paquet dans les dossiers système demande des droits d’administration.</li>
+<li><strong>Debian 13 (x64, ARM64).</strong> Utilise les <a href="#fr-linux">paquets Debian ou Docker</a>. Si un autre programme occupe <code>/usr/bin/titus</code>, garde le kit portable.</li>
 <li><strong>Mac Intel &amp; Apple Silicon.</strong> L’archive est déplaçable. Le paquet local facultatif utilise <code>/usr/local/opt/titus</code>. Le paquet Mac ne dispose ni de signature Developer ID ni de notarisation Apple. Respecte les règles de sécurité locales. En cas de blocage, reconstruis les sources vérifiées avec les outils de compilation Apple et OpenSSL 3.5 ou supérieur installé par Homebrew via <code>sh selfhost/desktop/build.sh</code>.</li>
 <li><strong>Windows x64.</strong> Lance directement l’exécutable de l’archive. Dans le dossier extrait, <code>packaging/install-windows.ps1</code> copie le kit dans un nouveau répertoire versionné sous LocalAppData, vérifie la version et lance le stock. Le script conserve le PATH. Pour reconstruire, utilise MSYS2 UCRT64, GCC, OpenSSL 3.5 ou supérieur, SQLite et zlib. Lance <code>sh selfhost/desktop/build.sh</code> depuis la racine du dépôt.</li>
 <li>La compilation directe utilise le kit local. Le mode C11 demande un compilateur et les bibliothèques de développement compatibles. Sur Mac, la liaison cherche la bibliothèque statique OpenSSL de Homebrew sous <code>/opt/homebrew</code>. Sous Windows, place GCC UCRT64 dans un PATH de confiance. Compile sur la machine cible.</li>
 </ul>
+</article><article data-id="managers" data-group="Déploiement"><div class="kicker">Déploiement</div><h2>Homebrew, Scoop et Arch Linux</h2><p><strong>Mac avec Homebrew.</strong> Ajoute le dépôt du projet une seule fois. La formule choisit l’archive Intel ou Apple Silicon et vérifie son empreinte SHA-256. Pour mettre à jour, utilise <code>brew update &amp;&amp; brew upgrade ddemangel/titus/titus</code>.</p>
+<pre class="sh"><code>brew tap ddemangel/titus https://github.com/ddemangel/TITUS.git
+brew install ddemangel/titus/titus
+titus --version
+titus demo shop</code></pre>
+<p><strong>Windows x64 avec Scoop et Git.</strong> Ajoute le dépôt du projet une seule fois dans PowerShell. Pour mettre à jour, lance <code>scoop update</code> puis <code>scoop update titus</code>. Scoop rend la commande <code>titus</code> accessible dans le terminal.</p>
+<pre class="powershell"><code>scoop bucket add titus https://github.com/ddemangel/TITUS.git
+scoop install titus/titus
+titus --version
+titus demo shop</code></pre>
+<p><strong>Arch Linux x64.</strong> Exécute ces commandes dans un dossier vide. Le paquet s’installe localement. Pour le mettre à jour, reprends la procédure avec la prochaine version. Le <a href="https://github.com/ddemangel/TITUS/releases/download/v0.15.1/PKGBUILD">PKGBUILD</a> permet de consulter la recette et de reconstruire le paquet. Il n’y a pas d’inscription à l’AUR.</p>
+<pre class="sh"><code>(
+  set -eu
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file=titus-bin-0.15.1-1-x86_64.pkg.tar.zst
+  curl -fLO &quot;$base/$file&quot;
+  curl -fLO &quot;$base/SHA256SUMS&quot;
+  sha256sum --check --ignore-missing SHA256SUMS
+  sudo pacman -U &quot;./$file&quot;
+  titus demo shop
+)</code></pre>
+<p>Après la mise à jour du compilateur, recompile tes applications natives. Pour désinstaller TITUS, utilise <code>brew uninstall ddemangel/titus/titus</code>, <code>scoop uninstall titus</code> ou <code>sudo pacman -R titus-bin</code>.</p>
+</article><article data-id="linux" data-group="Déploiement"><div class="kicker">Déploiement</div><h2>Debian 13 et Docker</h2><p><strong>Installer le compilateur.</strong> Exécute ce bloc dans un dossier vide avec <code>curl</code> installé. Il sélectionne le paquet adapté, vérifie le téléchargement et demande à APT de l’installer pour tous les utilisateurs. Pour désinstaller TITUS, utilise <code>sudo apt remove titus</code>.</p>
+<pre class="sh"><code>(
+  set -eu
+  arch=$(dpkg --print-architecture)
+  case &quot;$arch&quot; in amd64|arm64) ;; *) echo &quot;amd64 / arm64&quot; &gt;&amp;2; exit 1 ;; esac
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file=&quot;titus_0.15.1-1_${arch}.deb&quot;
+  curl -fLO &quot;$base/$file&quot;
+  curl -fLO &quot;$base/SHA256SUMS-deb&quot;
+  sha256sum --check --ignore-missing SHA256SUMS-deb
+  sudo apt install &quot;./$file&quot;
+  titus --version
+  titus demo shop
+)</code></pre>
+<p><strong>Essayer avec Docker.</strong> Le <a href="https://github.com/users/ddemangel/packages/container/package/titus">paquet GitHub</a> utilise le même compilateur publié. Le premier exemple affiche <code>1480</code>. La boutique communique en local dans le conteneur et supprime sa base temporaire en quittant.</p>
+<pre class="sh"><code>printf &#39;print dot([2, 1], [650, 180])\n&#39; | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.1
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop</code></pre>
+<p>Les <a href="https://github.com/ddemangel/TITUS/blob/v0.15.1/.github/workflows/packages.yml">tests des paquets</a> comparent les fichiers installés au kit de la même architecture. La révision Debian <code>-1</code> identifie le conditionnement du paquet. Cette installation locale n’ajoute aucun dépôt APT.</p>
 </article><article data-id="secrets" data-group="Déploiement"><div class="kicker">Déploiement</div><h2>Fichiers secrets</h2><p>L’opérateur peut fournir le mot de passe des clés privées via <code>TITUS_KEY_PASSWORD_FILE</code>. Il faut 32 octets aléatoires encodés sur 64 caractères hexadécimaux minuscules. Une fin de ligne LF ou CRLF est acceptée. Garde ce fichier à l’écart du programme, du dépôt, des démos et de la sauvegarde des clés chiffrées. Sous POSIX, réserve l’accès au propriétaire du processus, dans un répertoire privé, sur un fichier ordinaire à lien unique, sans lien symbolique. Sous Windows, utilise un fichier NTFS avec pour propriétaire l’utilisateur du processus et une liste de contrôle d’accès protégée, explicite et limitée à ce compte. Configure les droits avant d’écrire le mot de passe. Les droits hérités ou partagés provoquent un refus.</p>
 <p>Choisis une seule source de mot de passe. La variable historique <code>TITUS_KEY_PASSWORD</code> reste compatible. Restreins l’accès aux processus et aux journaux. Prévois séparément la gestion centralisée, la rotation, les sauvegardes et la reprise après incident. Avant une rotation, vérifie que les anciennes clés restent récupérables. Le moteur relit la source à chaque opération sur une clé persistante. Réserve les démos aux données jetables.</p>
 </article><article data-id="http" data-group="Déploiement"><div class="kicker">Déploiement</div><h2>HTTP et TLS</h2><p><strong>Essayer le HTTPS natif.</strong> Sous Linux ou macOS avec OpenSSL 3, lance <code>sh deploy/test-native-tls.sh</code> à la racine du kit extrait. Le script génère des certificats temporaires dans un dossier privé, démarre le <a href="../selfhost/tests/identity.titus">serveur</a> et utilise le client natif avec deux identités. Le résultat attendu est <code>buyer 200</code> puis <code>reader 403</code>. Le script supprime les clés à la fin.</p>
@@ -418,12 +459,16 @@ print total([10, 4])</code></pre>
 <td>Debian 13. Compilation native, interprétation, C11 et émission LLVM IR.</td>
 </tr>
 <tr class="odd">
-<td>macOS Intel et Apple Silicon</td>
-<td>Deux kits natifs. C11 nécessite les outils Apple et OpenSSL via Homebrew. Choisis l’architecture adaptée. Sans Developer ID ni notarisation.</td>
+<td>Arch Linux x86-64</td>
+<td>Paquet local <code>titus-bin</code> issu du kit Linux x64. Compilation directe, commande et boutique testées avec pacman.</td>
 </tr>
 <tr class="even">
+<td>macOS Intel et Apple Silicon</td>
+<td>Homebrew ou deux kits natifs. C11 nécessite les outils Apple et OpenSSL via Homebrew. Choisis l’architecture adaptée. Sans Developer ID ni notarisation.</td>
+</tr>
+<tr class="odd">
 <td>Windows x64</td>
-<td>Construction native UCRT64. C11 nécessite une installation compatible de GCC. Sans signature de distribution.</td>
+<td>Scoop ou kit portable UCRT64. C11 nécessite une installation compatible de GCC. Sans signature de distribution.</td>
 </tr>
 </tbody>
 </table></div>
@@ -596,7 +641,7 @@ for each index in range(0, 128)
   ensure(decrypt(rows[0].box, recipient.private) == order, &quot;different order&quot;)
   accepted = accepted + 1
 print accepted
-</code></pre></details><details><summary>Sum a list</summary><div class="file"><b>sum.titus</b><button type="button" class="save" data-file="sum.titus">Save file ↓</button></div><pre><code># Materialise the list once. Each pass reads every value.
+</code></pre></details><details><summary>Sum a list</summary><div class="file"><b>sum.titus</b><button type="button" class="save" data-file="sum.titus">Save file ↓</button></div><pre><code># Materialise the list once. Repeat the reduction without mutating the list.
 values = range(-16384, 16384)
 answer = 0
 for each pass in range(0, 256)
@@ -737,10 +782,11 @@ catch issue
   print &quot;overflow&quot;
 print total([10, 4])</code></pre>
 <p>The first addition that exceeds 64 bits stops the sum, even if a later term would cancel it. The program prints <code>overflow</code>, then <code>14</code>. <a href="../selfhost/tests/propagate.titus">Full test</a></p>
-</article><article data-id="sql" data-group="Reference"><div class="kicker">Reference</div><h2>SQL, messages and keys</h2><p>Declare <code>allow database "orders.db"</code> before <code>db = database("orders.db")</code>. Use <code>":memory:"</code> for transient data. Introduce a SQL block with <code>db sql</code>. Name projected columns of type INTEGER or TEXT and bind values with <code>{name}</code>. A receipt from <code>once(db, scope, id)</code> distinguishes a new operation from an identical retry. Retain the same scope and identifier for retries. Each connection owns its statements on a single thread. <a href="../examples/quickstart/04_orders_with_signature.titus">Example</a></p>
+</article><article data-id="sql" data-group="Reference"><div class="kicker">Reference</div><h2>SQL, messages and keys</h2><p><code>sum</code> and <code>sum_squares</code> share one successful result per integer list of at least 32 elements. Mutation invalidates it. SQL statements have a separate cache of 32 slots keyed by connection and query text. On a miss, the least recently used idle statement can be replaced. Bound values and rows are never reused across executions. Internal receipts use separate statements.</p>
+<p>Declare <code>allow database "orders.db"</code> before <code>db = database("orders.db")</code>. Use <code>":memory:"</code> for transient data. Introduce a SQL block with <code>db sql</code>. Name projected columns of type INTEGER or TEXT and bind values with <code>{name}</code>. A receipt from <code>once(db, scope, id)</code> distinguishes a new operation from an identical retry. Retain the same scope and identifier for retries. Each connection owns its statements on a single thread. <a href="../examples/quickstart/04_orders_with_signature.titus">Example</a></p>
 <ul>
 <li><code>signing_keys()</code> and <code>encryption_keys()</code> return distinct pairs with <code>.private</code> and <code>.public</code>. Use <code>sign(message, private)</code>, <code>verify(message, proof, public)</code>, <code>encrypt(message, public)</code> and <code>decrypt(envelope, private)</code>. The runtime uses OpenSSL ML-DSA-65 and ML-KEM-768 with an authenticated encryption envelope. Verify the source of a public key separately.</li>
-<li><code>sign_many</code>, <code>verify_many</code>, <code>encrypt_many</code> and <code>decrypt_many</code> take lists, the appropriate key and a final worker count of 1–16. Verification takes the proof list after the messages. Inputs are limited to 65,536 messages. <a href="../selfhost/tests/batch.titus">Batch example</a></li>
+<li><code>sign_many</code>, <code>verify_many</code>, <code>encrypt_many</code> and <code>decrypt_many</code> take lists, the appropriate key and a final worker count of 1–16. Verification takes the proof list after the messages. Inputs are limited to 65,536 messages. In 0.15.1, the worker count is a ceiling. One block holds up to eight messages. A single worker normally runs on the calling thread. Results stay in input order. A failed decryption rejects the entire batch. <a href="../selfhost/tests/batch.titus">Batch example</a></li>
 <li><code>sha256(text)</code> and <code>file_sha256("file")</code> calculate a digest. The file variant needs a read grant. <code>save_key("file", private)</code>, <code>load_signing_keys("file")</code> and <code>load_encryption_keys("file")</code> need an explicit key grant and a <a href="#secrets">password source</a>. <code>secret(x)</code> is a redacted placeholder. It provides no recoverable secret store.</li>
 <li><code>allow network "http://127.0.0.1:8765"</code> authorizes precisely this origin. Use <code>get_json(url)</code>, <code>post_json(url, value)</code> or their <code>_async</code> variants. <code>wait(ticket)</code> consumes the result. <code>wait_any(tickets)</code> returns a ready index. <code>cancel(ticket)</code> closes the local request. Use <code>get_json_many(urls)</code> or <code>get_json_stream(urls, width)</code> to read several responses. <a href="../titus/apps/api/client.titus">Client</a></li>
 <li><code>allow listen</code> and <code>serve_json(origin, handler, count)</code> use a local listener. A count of zero keeps serving. The handler receives method, path and JSON body. A record with fields <code>status</code> and <code>data</code> selects the HTTP status. <a href="../titus/apps/api/server.titus">Server</a></li>
@@ -750,11 +796,51 @@ print total([10, 4])</code></pre>
 <pre class="sh"><code>./bin/titus run titus/apps/database/import.titus
 ./bin/titus run titus/apps/database/list.titus</code></pre>
 <ul>
-<li><strong>Linux x86-64.</strong> The packed build targets Debian 13. From a checked source tree with the packed files at its root, <code>sh packaging/debian.sh</code> builds a local package. Use the extracted kit if another executable already owns <code>/usr/bin/titus</code>. The package uses the system directory and requires administrator access to install.</li>
+<li><strong>Debian 13 (x64, ARM64).</strong> Use the <a href="#en-linux">Debian packages or Docker</a>. If another program owns <code>/usr/bin/titus</code>, use the portable kit.</li>
 <li><strong>Mac Intel &amp; Apple Silicon.</strong> The portable kit is relocatable. The optional local package installs to <code>/usr/local/opt/titus</code>. The Mac build lacks a Developer ID signature and Apple notarization. Follow local security policy. If installation is blocked, rebuild the reviewed sources with Apple command line tools and Homebrew OpenSSL 3.5 or newer using <code>sh selfhost/desktop/build.sh</code>.</li>
 <li><strong>Windows x64.</strong> Run the portable EXE directly. In the extracted tree, <code>packaging/install-windows.ps1</code> copies the kit to a new versioned folder below LocalAppData, checks the version and runs the stock example. No PATH change is needed. Native source builds use MSYS2 UCRT64, GCC, OpenSSL 3.5+, SQLite and zlib. Run <code>sh selfhost/desktop/build.sh</code> from the repository root.</li>
 <li>A direct build uses its local native kit. The optional C11 route needs the matching compiler, headers and development libraries. On Mac the link step looks for the Homebrew static OpenSSL library under <code>/opt/homebrew</code>. On Windows use the UCRT64 GCC directory on a trusted PATH. Build each target on its intended machine.</li>
 </ul>
+</article><article data-id="managers" data-group="Deployment"><div class="kicker">Deployment</div><h2>Homebrew, Scoop and Arch Linux</h2><p><strong>Mac with Homebrew.</strong> Add this project's tap once. The formula selects the Intel or Apple Silicon archive and checks its SHA-256. Run <code>brew update &amp;&amp; brew upgrade ddemangel/titus/titus</code> to upgrade.</p>
+<pre class="sh"><code>brew tap ddemangel/titus https://github.com/ddemangel/TITUS.git
+brew install ddemangel/titus/titus
+titus --version
+titus demo shop</code></pre>
+<p><strong>Windows x64 with Scoop and Git.</strong> Add the project's bucket once in PowerShell. Use <code>scoop update</code> followed by <code>scoop update titus</code> for upgrades. The shim exposes the compiler on your PATH.</p>
+<pre class="powershell"><code>scoop bucket add titus https://github.com/ddemangel/TITUS.git
+scoop install titus/titus
+titus --version
+titus demo shop</code></pre>
+<p><strong>Arch Linux x64.</strong> Run in a new directory. This is a local package. Use the same procedure with the next release for updates. The <a href="https://github.com/ddemangel/TITUS/releases/download/v0.15.1/PKGBUILD">PKGBUILD</a> is available for inspection or rebuilding. There is no AUR registration.</p>
+<pre class="sh"><code>(
+  set -eu
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file=titus-bin-0.15.1-1-x86_64.pkg.tar.zst
+  curl -fLO &quot;$base/$file&quot;
+  curl -fLO &quot;$base/SHA256SUMS&quot;
+  sha256sum --check --ignore-missing SHA256SUMS
+  sudo pacman -U &quot;./$file&quot;
+  titus demo shop
+)</code></pre>
+<p>Rebuild native applications after updating the compiler. To remove the installation, use <code>brew uninstall ddemangel/titus/titus</code>, <code>scoop uninstall titus</code> or <code>sudo pacman -R titus-bin</code>.</p>
+</article><article data-id="linux" data-group="Deployment"><div class="kicker">Deployment</div><h2>Debian 13 and Docker</h2><p><strong>Install the CLI.</strong> Run this in a fresh directory with <code>curl</code> installed. It selects the package for the host, verifies the download and asks APT to install it system-wide. Use <code>sudo apt remove titus</code> to uninstall.</p>
+<pre class="sh"><code>(
+  set -eu
+  arch=$(dpkg --print-architecture)
+  case &quot;$arch&quot; in amd64|arm64) ;; *) echo &quot;amd64 / arm64&quot; &gt;&amp;2; exit 1 ;; esac
+  base=https://github.com/ddemangel/TITUS/releases/download/v0.15.1
+  file=&quot;titus_0.15.1-1_${arch}.deb&quot;
+  curl -fLO &quot;$base/$file&quot;
+  curl -fLO &quot;$base/SHA256SUMS-deb&quot;
+  sha256sum --check --ignore-missing SHA256SUMS-deb
+  sudo apt install &quot;./$file&quot;
+  titus --version
+  titus demo shop
+)</code></pre>
+<p><strong>Run with Docker.</strong> The <a href="https://github.com/users/ddemangel/packages/container/package/titus">GitHub package</a> uses the same published compiler. The first example prints <code>1480</code>. The shop uses loopback inside the container and discards its temporary database on exit.</p>
+<pre class="sh"><code>printf &#39;print dot([2, 1], [650, 180])\n&#39; | docker run --rm -i --network none ghcr.io/ddemangel/titus:0.15.1
+docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop</code></pre>
+<p>The <a href="https://github.com/ddemangel/TITUS/blob/v0.15.1/.github/workflows/packages.yml">package tests</a> compare the installed files to the corresponding release kit. The Debian revision <code>-1</code> identifies the packaging. This local installation does not add an APT repository.</p>
 </article><article data-id="secrets" data-group="Deployment"><div class="kicker">Deployment</div><h2>Secret files</h2><p>A trusted operator can supply the private-key password through <code>TITUS_KEY_PASSWORD_FILE</code>. The file contains 32 random bytes encoded as exactly 64 lowercase hexadecimal characters. One LF or CRLF is accepted at the end. Store the file outside the program, repository, temporary demo and backup of the encrypted keys. On POSIX use a private directory, the process owner, no group or other permissions, one regular file link, and no symbolic link. On Windows, use an NTFS file with an explicit, protected access list for the process user and the same user as owner. Provision it before writing the value. Inherited or shared entries are rejected. The <a href="../selfhost/tests/applications.cjs">key storage test</a> uses a transient fixture. No password is included.</p>
 <p>Set exactly one password source. The earlier <code>TITUS_KEY_PASSWORD</code> environment variable remains available for compatibility. Restrict process access and logs. File permissions do not replace a secret manager, rotation, backup and incident procedures. Before rotation, test that the previous keys remain recoverable. The runtime reads the selected source on each key operation. Keep production credentials away from all demos.</p>
 </article><article data-id="http" data-group="Deployment"><div class="kicker">Deployment</div><h2>HTTP and TLS</h2><p><strong>Run the native example.</strong> On Linux or macOS with OpenSSL 3 available, run <code>sh deploy/test-native-tls.sh</code> from the extracted kit. It generates short-lived test certificates in a private directory, starts the <a href="../selfhost/tests/identity.titus">server</a> and connects twice with the native client. Expect <code>buyer 200</code> and <code>reader 403</code>. The credentials disappear on exit.</p>
@@ -815,12 +901,16 @@ print total([10, 4])</code></pre>
 <td>Debian 13. Native build, interpreter, C11 and LLVM IR output.</td>
 </tr>
 <tr class="odd">
-<td>macOS Intel and Apple Silicon</td>
-<td>Separate native kits. C11 needs the Apple tools and Homebrew OpenSSL. Use the correct processor architecture. No Developer ID or notarization.</td>
+<td>Arch Linux x86-64</td>
+<td>Local <code>titus-bin</code> package built from the Linux x64 kit. Direct build, CLI and shop tested with pacman.</td>
 </tr>
 <tr class="even">
+<td>macOS Intel and Apple Silicon</td>
+<td>Homebrew or separate native kits. C11 needs the Apple tools and Homebrew OpenSSL. Use the correct processor architecture. No Developer ID or notarization.</td>
+</tr>
+<tr class="odd">
 <td>Windows x64</td>
-<td>UCRT64 native build. C11 requires a matching GCC installation. No publisher signature.</td>
+<td>Scoop or a portable UCRT64 native build. C11 requires a matching GCC installation. No publisher signature.</td>
 </tr>
 </tbody>
 </table></div>
