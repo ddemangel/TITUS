@@ -47,7 +47,32 @@ To upgrade, run `brew update && brew upgrade ddemangel/titus/titus` or `scoop up
 docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop
 ```
 
-**Install on Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS-deb) · [Install and verify](docs/deploy.md#debian-13-and-docker)
+**Debian 13** · [Signed APT repository](docs/deploy.md#debian-13-and-docker) · `sudo apt install titus`
+
+<details>
+<summary>Set up APT once on Debian 13 (x64 and ARM64)</summary>
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -fsSL https://raw.githubusercontent.com/ddemangel/TITUS/apt/titus.sources -o titus.sources
+  echo '5deffeb4609700a2ba45dc573caf1aef75736385b877c665f06567b38dca82c2  titus.sources' | sha256sum -c -
+  sudo install -m 0644 titus.sources /etc/apt/sources.list.d/titus.sources
+  sudo apt update
+  sudo apt install titus
+  titus --version
+  titus demo shop
+)
+```
+
+For subsequent upgrades, run `sudo apt update && sudo apt install --only-upgrade titus`. Rebuild native applications after upgrading.
+
+</details>
+
+**Direct download** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS-deb) · [Install and verify](docs/deploy.md#debian-13-and-docker)
 
 **For a portable installation, download the kit for your computer.**
 
@@ -370,7 +395,32 @@ Pour mettre à jour, utilise `brew update && brew upgrade ddemangel/titus/titus`
 docker run --rm --network none ghcr.io/ddemangel/titus:0.15.1 demo shop
 ```
 
-**Installe TITUS sur Debian 13** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS-deb) · [Installation et vérification](docs/deploy.md#debian-13-et-docker)
+**Debian 13** · [Dépôt APT signé](docs/deploy.md#debian-13-et-docker) · `sudo apt install titus`
+
+<details>
+<summary>Configurer APT une fois sur Debian 13 (x64 et ARM64)</summary>
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -fsSL https://raw.githubusercontent.com/ddemangel/TITUS/apt/titus.sources -o titus.sources
+  echo '5deffeb4609700a2ba45dc573caf1aef75736385b877c665f06567b38dca82c2  titus.sources' | sha256sum -c -
+  sudo install -m 0644 titus.sources /etc/apt/sources.list.d/titus.sources
+  sudo apt update
+  sudo apt install titus
+  titus --version
+  titus demo shop
+)
+```
+
+Utilise ensuite `sudo apt update && sudo apt install --only-upgrade titus`. Recompile tes applications natives après la mise à jour.
+
+</details>
+
+**Téléchargement direct** · [x64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_amd64.deb) · [ARM64](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/titus_0.15.1-1_arm64.deb) · [SHA-256](https://github.com/ddemangel/TITUS/releases/download/v0.15.1/SHA256SUMS-deb) · [Installation et vérification](docs/deploy.md#debian-13-et-docker)
 
 **Pour une installation portable, télécharge le kit de ton ordinateur.**
 

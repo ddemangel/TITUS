@@ -57,7 +57,29 @@ Rebuild native applications after updating the compiler. To remove the installat
 
 ### Debian 13 and Docker
 
-**Install the CLI.** Run this in a fresh directory with `curl` installed. It selects the package for the host, verifies the download and asks APT to install it system-wide. Use `sudo apt remove titus` to uninstall.
+**Signed TITUS project repository.** On Debian 13 x64 or ARM64, install `curl` and `ca-certificates`, then run this block once. The SHA-256 check verifies the configuration before installation. Its embedded public key is scoped to this source.
+
+OpenPGP fingerprint · `EC66 A6D2 0161 EA4E 1889  FB9C 4833 5D47 D836 FA83`
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -fsSL https://raw.githubusercontent.com/ddemangel/TITUS/apt/titus.sources -o titus.sources
+  echo '5deffeb4609700a2ba45dc573caf1aef75736385b877c665f06567b38dca82c2  titus.sources' | sha256sum -c -
+  sudo install -m 0644 titus.sources /etc/apt/sources.list.d/titus.sources
+  sudo apt update
+  sudo apt install titus
+  titus --version
+  titus demo shop
+)
+```
+
+For subsequent upgrades, run `sudo apt update && sudo apt install --only-upgrade titus`. Rebuild native applications after upgrading. To remove the repository, delete only `/etc/apt/sources.list.d/titus.sources` and run `sudo apt update`. To remove the compiler, run `sudo apt remove titus`.
+
+**Direct .deb download.** Run this in a fresh directory with `curl` installed. It selects the package for the host, verifies the download and asks APT to install it system-wide. Use `sudo apt remove titus` to uninstall.
 
 ```sh
 (
@@ -176,7 +198,29 @@ Après la mise à jour du compilateur, recompile tes applications natives. Pour 
 
 ### Debian 13 et Docker
 
-**Installer le compilateur.** Exécute ce bloc dans un dossier vide avec `curl` installé. Il sélectionne le paquet adapté, vérifie le téléchargement et demande à APT de l’installer pour tous les utilisateurs. Pour désinstaller TITUS, utilise `sudo apt remove titus`.
+**Dépôt APT signé du projet TITUS.** Sous Debian 13 x64 ou ARM64, installe `curl` et `ca-certificates` puis exécute ce bloc une seule fois. La vérification SHA-256 protège le fichier de configuration avant son installation. Sa clé publique intégrée est limitée à cette source.
+
+Empreinte OpenPGP · `EC66 A6D2 0161 EA4E 1889  FB9C 4833 5D47 D836 FA83`
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  curl -fsSL https://raw.githubusercontent.com/ddemangel/TITUS/apt/titus.sources -o titus.sources
+  echo '5deffeb4609700a2ba45dc573caf1aef75736385b877c665f06567b38dca82c2  titus.sources' | sha256sum -c -
+  sudo install -m 0644 titus.sources /etc/apt/sources.list.d/titus.sources
+  sudo apt update
+  sudo apt install titus
+  titus --version
+  titus demo shop
+)
+```
+
+Utilise ensuite `sudo apt update && sudo apt install --only-upgrade titus`. Recompile tes applications natives après la mise à jour. Pour retirer le dépôt, supprime uniquement `/etc/apt/sources.list.d/titus.sources` puis exécute `sudo apt update`. `sudo apt remove titus` désinstalle le compilateur.
+
+**Téléchargement direct du .deb.** Exécute ce bloc dans un dossier vide avec `curl` installé. Il sélectionne le paquet adapté, vérifie le téléchargement et demande à APT de l’installer pour tous les utilisateurs. Pour désinstaller TITUS, utilise `sudo apt remove titus`.
 
 ```sh
 (
